@@ -100,6 +100,7 @@ body{
 .sync{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .fx{font-size:12px;color:var(--muted);white-space:nowrap;padding-right:2px;
   border-right:1px solid var(--grid)}
+.fx + .fx{margin-left:0}
 .fx b{color:var(--ink-2);font-weight:600;font-variant-numeric:tabular-nums}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--good);flex:none}
 .dot.busy{background:var(--warn);animation:pulse 1s ease-in-out infinite}
@@ -310,6 +311,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     </div>
     <div class="sp"></div>
     <div class="fx" id="fxBadge" hidden></div>
+    <div class="fx" id="niBadge" hidden title="LME Nickel Cash (Official Settlement), USD per tonne"></div>
     <div class="sync"><span class="dot busy" id="dot"></span><span id="syncTxt">Loading…</span></div>
     <select id="fYear" aria-label="Filter by year" hidden></select>
     <button class="btn" id="refresh">Refresh</button>
@@ -698,6 +700,26 @@ function showFx(rate, asOf){
   badge.appendChild(document.createTextNode(asOf + " · $1 = "));
   badge.appendChild(el("b", null, "₹" + rate.toLocaleString("en-IN",{maximumFractionDigits:2})));
   badge.hidden = false;
+}
+
+/* ============================ LME nickel cash ============================
+   Official settlement price, published once a day (so NOT a live tick). A
+   scheduled GitHub Action writes nickel.json; here we only read it, label it
+   with its own date, and hide the badge if it is missing or older than a
+   week rather than show a stale price as current. */
+function fetchNickel(){
+  var badge = $("niBadge");
+  fetch("nickel.json", {cache:"no-cache"})
+    .then(function(r){ if(!r.ok) throw new Error("http"); return r.json(); })
+    .then(function(d){
+      var when = new Date(d.asOf + "T00:00:00");
+      if(typeof d.price !== "number" || isNaN(when) || daysBetween(when, new Date()) > 7) throw new Error("stale");
+      badge.innerHTML = "";
+      badge.appendChild(document.createTextNode("LME Ni cash " + fmtDate(when) + " · "));
+      badge.appendChild(el("b", null, "$" + d.price.toLocaleString("en-US",{maximumFractionDigits:0}) + "/MT"));
+      badge.hidden = false;
+    })
+    .catch(function(){ badge.hidden = true; });
 }
 
 /* ============================ parsing ============================ */
@@ -2053,6 +2075,8 @@ if(window.matchMedia){
 load();
 setInterval(load, AUTO_REFRESH_MS);
 fetchFx();
+fetchNickel();
+setInterval(fetchNickel, 6*3600*1000);
 
 /* PWA shell — registered last and best-effort: a failure here (e.g. running
    from file://, where service workers are unsupported) never blocks the app. */
