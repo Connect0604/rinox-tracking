@@ -43,25 +43,29 @@ def rows(html):
         if cells: yield cells
 
 def latest_from_table(html):
-    """Newest (date, price) from a table whose rows are: date | cash | ..."""
-    best = None
+    """Two newest (date, price) rows, newest first, from a table whose rows
+    are: date | cash | ...  Returns [] if none found."""
+    found = {}
     for cells in rows(html):
         d = parse_date(cells[0])
         if not d or len(cells) < 2: continue
         v = parse_num(cells[1])
         if v is None or not (LO <= v <= HI): continue
-        if best is None or d > best[0]: best = (d, v)
-    return best
+        found[d] = v
+    return sorted(found.items(), reverse=True)[:2]
 
 def main():
     last_err = None
     for url in URLS:
         try:
-            best = latest_from_table(get(url))
-            if best:
-                d, v = best
+            top = latest_from_table(get(url))
+            if top:
+                d, v = top[0]
                 out = {"price": v, "asOf": d.isoformat(), "unit": "USD/MT",
                        "source": "LME Nickel Cash Official Settlement (via Westmetall)"}
+                if len(top) > 1:   # previous trading day, for the up/down arrow
+                    out["prevPrice"] = top[1][1]
+                    out["prevAsOf"] = top[1][0].isoformat()
                 with open(OUT, "w") as f: json.dump(out, f, indent=1); f.write("\n")
                 print("OK", out); return 0
             last_err = "no nickel row found at " + url

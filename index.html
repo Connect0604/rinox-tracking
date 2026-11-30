@@ -101,6 +101,8 @@ body{
 .fx{font-size:12px;color:var(--muted);white-space:nowrap;padding-right:2px;
   border-right:1px solid var(--grid)}
 .fx + .fx{margin-left:0}
+.fx .up{color:var(--good-ink);font-weight:600}
+.fx .dn{color:var(--critical-ink);font-weight:600}
 .fx b{color:var(--ink-2);font-weight:600;font-variant-numeric:tabular-nums}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--good);flex:none}
 .dot.busy{background:var(--warn);animation:pulse 1s ease-in-out infinite}
@@ -717,6 +719,17 @@ function fetchNickel(){
       badge.innerHTML = "";
       badge.appendChild(document.createTextNode("LME Ni cash " + fmtDate(when) + " · "));
       badge.appendChild(el("b", null, "$" + d.price.toLocaleString("en-US",{maximumFractionDigits:0}) + "/MT"));
+      if(typeof d.prevPrice === "number" && d.prevPrice > 0){
+        var diff = d.price - d.prevPrice, pct = diff / d.prevPrice * 100;
+        var tail = diff === 0 ? "▬ unch." :
+          (diff > 0 ? "▲ +" : "▼ −") + Math.abs(diff).toLocaleString("en-US",{maximumFractionDigits:0}) +
+          " (" + Math.abs(pct).toFixed(1) + "%)";
+        var chg = el("span", diff > 0 ? "up" : diff < 0 ? "dn" : null, tail);
+        chg.title = "vs " + fmtDate(new Date(d.prevAsOf + "T00:00:00")) + ": $" +
+          d.prevPrice.toLocaleString("en-US",{maximumFractionDigits:0});
+        badge.appendChild(document.createTextNode(" "));
+        badge.appendChild(chg);
+      }
       badge.hidden = false;
     })
     .catch(function(){ badge.hidden = true; });
