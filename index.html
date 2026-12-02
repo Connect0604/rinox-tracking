@@ -290,7 +290,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dnbusy{position:fixed;inset:0;z-index:90;background:rgba(11,11,11,.55);display:flex;
   flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;
   font-size:14px;text-align:center;padding:24px}
-.dnbusy[hidden]{display:none}
+.dnbusy[hidden],#dnBusyActs[hidden]{display:none !important}
 .dnbusy .spin{width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.3);
   border-top-color:#fff;animation:dnspin .8s linear infinite}
 @keyframes dnspin{to{transform:rotate(360deg)}}
@@ -545,6 +545,10 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 </div>
 <div class="dnbusy" id="dnBusy" hidden role="status" aria-live="polite">
   <div class="spin" aria-hidden="true"></div><div id="dnBusyTxt">Preparing your commission note…</div>
+  <div id="dnBusyActs" hidden style="display:flex;gap:8px;margin-top:4px">
+    <button type="button" class="btn primary" id="dnAgain">Print again</button>
+    <button type="button" class="btn" id="dnBusyClose">Close</button>
+  </div>
 </div>
 <div id="dnPrint" aria-hidden="true"></div>
 
@@ -2169,7 +2173,16 @@ function closePanel(){
    printed from assets/ (set DN_SIGNATURE to "" to leave a blank space). */
 var DN_PARTY_KEY = "rinox_dn_party_v1", DN_LAST_KEY = "rinox_dn_last_v1";
 var DN_SIGNATURE = "assets/rinox-signature.jpg";   /* set to "" to print a blank signing space instead */
-var dnRec = null;
+var dnRec = null, dnImgs = null;
+/* Created once and kept, so by the time the form is submitted they are
+   already loaded and print() can run straight from the tap. */
+function preloadDnImgs(){
+  if(dnImgs) return;
+  dnImgs = { logo: new Image(), sig: DN_SIGNATURE ? new Image() : null };
+  dnImgs.logo.className = "dn-logo"; dnImgs.logo.alt = "Rinox India"; dnImgs.logo.src = "assets/rinox-logo.jpg";
+  if(dnImgs.sig){ dnImgs.sig.className = "dn-sigimg"; dnImgs.sig.alt = "For Rinox India — Proprietor"; dnImgs.sig.src = DN_SIGNATURE; }
+}
+preloadDnImgs();
 function lsGet(k, d){ try{ var x = JSON.parse(localStorage.getItem(k)||"null"); return x==null ? d : x; }catch(e){ return d; } }
 function lsSet(k, val){ try{ localStorage.setItem(k, JSON.stringify(val)); }catch(e){} }
 
@@ -2250,7 +2263,8 @@ function renderDnNote(f){
   var rate = num2(f.rate), other = num2(f.other);
   var lines = buildDnLines(dnRec, rate);
   var P = $("dnPrint"); P.innerHTML = "";
-  var logo = el("img","dn-logo"); logo.src = "assets/rinox-logo.jpg"; logo.alt = "Rinox India";
+  preloadDnImgs();
+  var logo = dnImgs.logo;
   P.appendChild(logo);
 
   var d = f.date, day = ("0"+d.getDate()).slice(-2), ord = (day>=11&&day<=13)?"th":({1:"st",2:"nd",3:"rd"}[d.getDate()%10]||"th");
@@ -2291,7 +2305,7 @@ function renderDnNote(f){
 
   var sg, sgImg = null;
   if(DN_SIGNATURE){   /* the stamp image already carries "For RINOX INDIA … Proprietor" */
-    sg = el("div","dn-sig"); sgImg = el("img","dn-sigimg"); sgImg.src = DN_SIGNATURE; sgImg.alt = "For Rinox India — Proprietor";
+    sg = el("div","dn-sig"); sgImg = dnImgs.sig;
     sg.appendChild(sgImg);
   } else { sg = el("div","dn-sig","For RINOX INDIA"); sg.appendChild(el("small",null,"Proprietor")); }
   P.appendChild(sg);
@@ -2318,12 +2332,15 @@ function fitDnToPage(){
     P.style.zoom = z.toFixed(3);   /* % widths are not scaled by zoom, so it still fills the page */
   }
 }
-/* Busy overlay: shown from the tap until the print dialog has come and gone,
-   so the screen never just sits there. Hidden in print by the print CSS. */
-var dnBusyTimer = null;
+/* Busy overlay: shown from the tap until the print dialog has come and gone.
+   Hidden in print by the print CSS. If the browser never opens the dialog
+   (some phones ignore print() that is not straight from a tap), after a few
+   seconds the overlay offers "Print again" instead of hanging. */
+var dnBusyTimer = null, dnAgainFn = null;
 function dnBusy(on, msg){
   clearTimeout(dnBusyTimer);
   if(msg) $("dnBusyTxt").textContent = msg;
+  $("dnBusyActs").hidden = true;
   $("dnBusy").hidden = !on;
 }
 function printDn(f){
@@ -2332,21 +2349,29 @@ function printDn(f){
   /* the saved PDF is named like the existing files: Rinox_006-606.75 */
   document.title = "Rinox_" + f.no.split("/")[0].trim() + "-" + out.total.toFixed(2);
   document.body.classList.add("printing");
-  var done = function(){ window.removeEventListener("afterprint", done);
-    document.body.classList.remove("printing"); document.title = old; dnBusy(false); };
-  window.addEventListener("afterprint", done);
-  /* wait for the logo and signature so neither is ever missing from the print */
-  var left = 0, go = function(){
-    if(--left > 0) return;
-    dnBusy(true, "Opening print dialog — choose “Save as PDF”…");
-    window.print();
-    /* print() blocks on desktop; on phones it returns at once and afterprint
-       may never fire, so don't leave the overlay up for good */
-    dnBusyTimer = setTimeout(function(){ dnBusy(false); }, 4000);
+  var finish = function(){
+    window.removeEventListener("afterprint", finish);
+    window.removeEventListener("beforeprint", opened);
+    document.body.classList.remove("printing"); document.title = old; dnAgainFn = null; dnBusy(false);
   };
-  out.imgs.forEach(function(im){ if(!im.complete){ left++; im.onload = go; im.onerror = go; } });
-  if(left === 0){ left = 1; go(); }
+  var opened = function(){ clearTimeout(dnBusyTimer); };   /* dialog is up: stop the "stuck" timer */
+  window.addEventListener("afterprint", finish);
+  window.addEventListener("beforeprint", opened);
+  dnCloseFn = finish;
+  var fire = function(){
+    dnBusy(true, "Opening print dialog — choose \u201cSave as PDF\u201d\u2026");
+    window.print();
+    dnBusyTimer = setTimeout(function(){
+      $("dnBusyTxt").textContent = "Print dialog didn\u2019t open? Tap Print again.";
+      $("dnBusyActs").hidden = false;
+    }, 2500);
+  };
+  dnAgainFn = fire;
+  fire();   /* straight from the tap: browsers only allow print() here */
 }
+var dnCloseFn = null;
+$("dnAgain").onclick = function(){ if(dnAgainFn) dnAgainFn(); };
+$("dnBusyClose").onclick = function(){ if(dnCloseFn) dnCloseFn(); else dnBusy(false); };
 
 $("printDn").onclick = function(){ if(dnRec) openDnForm(dnRec); };
 $("dnCancel").onclick = closeDnForm;
@@ -2363,12 +2388,8 @@ $("dnForm").onsubmit = function(e){
   var m = /^(\d+)\s*\/\s*(\d{2}-\d{2})$/.exec(f.no);
   if(m){ var last = lsGet(DN_LAST_KEY, {}); if(last.fy !== m[2] || +m[1] > (last.seq|0)) lsSet(DN_LAST_KEY, { fy:m[2], seq:+m[1] }); }
   closeDnForm();
-  dnBusy(true, "Preparing your commission note…");
-  /* give the overlay a moment to paint before the heavy work / print() */
-  setTimeout(function(){
-    try{ printDn(f); }
-    catch(err){ dnBusy(false); document.body.classList.remove("printing"); alert("Could not prepare the note: " + err.message); }
-  }, 250);
+  try{ printDn(f); }
+  catch(err){ dnBusy(false); document.body.classList.remove("printing"); alert("Could not prepare the note: " + err.message); }
 };
 
 /* ============================ CSV ============================ */
