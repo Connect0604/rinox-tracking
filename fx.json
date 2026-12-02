@@ -1,9 +1,9 @@
 {
- "rate": 92.4895,
- "asOf": "2026-11-25",
- "source": "FBIL",
- "prevRate": 92.7968,
- "prevAsOf": "2026-11-23",
+ "rate": 92.5,
+ "asOf": "2026-12-01",
+ "source": "ECB",
+ "prevRate": 92.31,
+ "prevAsOf": "2026-11-30",
  "base": "USD",
  "quote": "INR"
 }
