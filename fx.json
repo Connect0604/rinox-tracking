@@ -1,7 +1,9 @@
 {
- "rate": 92.593225,
- "asOf": "2026-12-02",
+ "rate": 92.4895,
+ "asOf": "2026-11-25",
+ "source": "FBIL",
+ "prevRate": 92.7968,
+ "prevAsOf": "2026-11-23",
  "base": "USD",
- "quote": "INR",
- "source": "open.er-api.com"
+ "quote": "INR"
 }
