@@ -272,6 +272,13 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .kv dd{margin:0;color:var(--ink);word-break:break-word}
 .kv dd .more{display:block;color:var(--ink-2);font-size:12.5px}
 .money{font-variant-numeric:tabular-nums}
+.lots{overflow-x:auto;border:1px solid var(--border);border-radius:10px}
+.lots table{border-collapse:collapse;width:100%;font-size:12.5px;white-space:nowrap}
+.lots th{text-align:left;font-weight:600;color:var(--muted);background:var(--surface-2);
+  padding:7px 10px;font-size:11.5px}
+.lots td{padding:7px 10px;border-top:1px solid var(--border);color:var(--ink)}
+.lots th.r,.lots td.r{text-align:right;font-variant-numeric:tabular-nums}
+.lots tfoot td{font-weight:600;background:var(--surface-2)}
 .note{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;
   padding:11px 13px;font-size:13px;color:var(--ink-2);white-space:pre-wrap}
 
@@ -534,6 +541,8 @@ var CLAIM_FIELDS = [
   { k:"status",     h:["STATUS"],           g:"Claim", lbl:"Status" }
 ];
 
+/* cells that can differ from one lot/container line to the next */
+var LOT_KEYS = ["lot","material","priceUsd","shippedQty","containerNo","blNo","invoice","invoiceValue","balanceValue","etd","eta"];
 var GROUPS = ["Contract","Cargo","Logistics","Financials","Documents","Remarks"];
 
 /* ============================ helpers ============================ */
@@ -782,6 +791,17 @@ function parseRecords(table, defs, kind){
     } else {
       rec = recs[recs.length-1];
       rec.lines++;
+    }
+
+    /* keep each sheet row's own lot-level cells so the detail panel can list
+       the lines one by one (the merged record below only totals them) */
+    if(kind !== "claim"){
+      var lr = { row:ri+2 }, lany = false;
+      LOT_KEYS.forEach(function(k){
+        var t = cellText(get(k));
+        if(t && t !== "-"){ lr[k] = t; lany = true; }
+      });
+      if(lany){ (rec.lotRows = rec.lotRows || []).push(lr); }
     }
 
     defs.forEach(function(d){
@@ -1937,6 +1957,7 @@ function openPanel(rec, kind){
     head.appendChild(chip(rec.pay.t, rec.pay.c));
     var e = etaChip(rec, today); if(e) head.appendChild(chip(e.t, e.c));
     body.appendChild(head);
+    appendLotLines(body, rec);
   }
 
   GROUPS.concat(["Claim"]).forEach(function(g){
@@ -1989,6 +2010,59 @@ function openPanel(rec, kind){
   $("ov").hidden = false;
   document.body.style.overflow = "hidden";
   $("close").focus();
+}
+/* One row per sheet line (lot / container) of a multi-line contract. Only
+   shown when the contract really spans several lines, and only the columns
+   that hold a value somewhere. A line left blank by merged cells shows "—". */
+function appendLotLines(body, rec){
+  var rows = rec.lotRows;
+  if(!rows || rec.lines < 1 || rows.length < 2) return;
+  var COLS = [
+    { k:"lot",          t:"Lot" },
+    { k:"material",     t:"Material" },
+    { k:"containerNo",  t:"Container" },
+    { k:"blNo",         t:"BL no" },
+    { k:"shippedQty",   t:"Shipped MT", num:"qty" },
+    { k:"priceUsd",     t:"Price/MT" },
+    { k:"invoice",      t:"Invoice no" },
+    { k:"invoiceValue", t:"Invoice (USD)", num:"money" },
+    { k:"balanceValue", t:"Balance (USD)", num:"money" },
+    { k:"etd",          t:"ETD" },
+    { k:"eta",          t:"ETA" }
+  ].filter(function(c){ return rows.some(function(r){ return r[c.k]; }); });
+  if(!COLS.length) return;
+
+  var num = function(t){ var n = parseFloat(String(t).replace(/[^0-9.\-]/g,"")); return isNaN(n) ? null : n; };
+  var sec = el("div","sec");
+  sec.appendChild(el("h3", null, "Lot lines (" + rows.length + ")"));
+  var wrap = el("div","lots"), tbl = el("table"), thead = el("thead"), hr = el("tr");
+  COLS.forEach(function(c){ hr.appendChild(el("th", c.num ? "r" : null, c.t)); });
+  thead.appendChild(hr); tbl.appendChild(thead);
+  var tb = el("tbody"), tot = {};
+  rows.forEach(function(r){
+    var tr = el("tr");
+    COLS.forEach(function(c){
+      var t = r[c.k], td = el("td", c.num ? "r" : null);
+      if(!t){ td.textContent = "—"; }
+      else if(c.num){
+        var n = num(t);
+        td.textContent = n == null ? t : (c.num === "money" ? money(n,2) : qty(n));
+        if(n != null) tot[c.k] = (tot[c.k]||0) + n;
+      } else { td.textContent = t; }
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+  tbl.appendChild(tb);
+  var tf = el("tfoot"), fr = el("tr");
+  COLS.forEach(function(c, i){
+    var td = el("td", c.num ? "r" : null);
+    if(i === 0) td.textContent = "Total";
+    else if(c.num && tot[c.k] != null) td.textContent = c.num === "money" ? money(tot[c.k],2) : qty(tot[c.k]);
+    fr.appendChild(td);
+  });
+  tf.appendChild(fr); tbl.appendChild(tf);
+  wrap.appendChild(tbl); sec.appendChild(wrap); body.appendChild(sec);
 }
 function closePanel(){
   $("ov").hidden = true;
