@@ -782,7 +782,21 @@ function fetchAlt(names, getLive, getLiveJob){
    weekend's rate is really Friday's), and mislabeling it would be the same
    kind of staleness-as-current problem avoided elsewhere in this app. */
 var FX_CACHE_KEY = "rinox_fx_v1";
+/* Preferred: fx.json, written daily by a scheduled GitHub job, which also holds
+   the previous day's rate so the badge can show up/down. If it is missing or
+   stale, fall back to asking the rate API directly (no arrow then). */
 function fetchFx(){
+  var badge = $("fxBadge");
+  fetch("fx.json", {cache:"no-cache"})
+    .then(function(r){ if(!r.ok) throw new Error("http"); return r.json(); })
+    .then(function(d){
+      var when = new Date(d.asOf + "T00:00:00");
+      if(typeof d.rate !== "number" || isNaN(when) || daysBetween(when, new Date()) > 3) throw new Error("stale");
+      showFx(d.rate, fmtDate(when), typeof d.prevRate === "number" ? d : null);
+    })
+    .catch(function(){ fetchFxDirect(); });
+}
+function fetchFxDirect(){
   var badge = $("fxBadge");
   try{
     var cached = JSON.parse(localStorage.getItem(FX_CACHE_KEY) || "null");
@@ -801,11 +815,24 @@ function fetchFx(){
     })
     .catch(function(){ badge.hidden = true; });
 }
-function showFx(rate, asOf){
+/* hist (optional): { prevRate, prevAsOf } -> adds the day-on-day change.
+   Up = the dollar buys more rupees (rupee weaker). Shown to 2 dp; changes
+   smaller than half a paisa read as unchanged. */
+function showFx(rate, asOf, hist){
   var badge = $("fxBadge");
   badge.innerHTML = "";
   badge.appendChild(document.createTextNode(asOf + " · $1 = "));
   badge.appendChild(el("b", null, "₹" + rate.toLocaleString("en-IN",{maximumFractionDigits:2})));
+  if(hist && hist.prevRate > 0){
+    var diff = Math.round((rate - hist.prevRate) * 100) / 100, pct = diff / hist.prevRate * 100;
+    var tail = diff === 0 ? "▬ unch." :
+      (diff > 0 ? "▲ +" : "▼ −") + Math.abs(diff).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}) +
+      " (" + Math.abs(pct).toFixed(2) + "%)";
+    var chg = el("span", diff > 0 ? "up" : diff < 0 ? "dn" : null, tail);
+    chg.title = "vs " + fmtDate(new Date(hist.prevAsOf + "T00:00:00")) + ": ₹" + hist.prevRate.toLocaleString("en-IN",{maximumFractionDigits:2});
+    badge.appendChild(document.createTextNode(" "));
+    badge.appendChild(chg);
+  }
   badge.hidden = false;
 }
 

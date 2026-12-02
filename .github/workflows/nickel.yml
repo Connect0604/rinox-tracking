@@ -1,7 +1,7 @@
-name: Update LME nickel price
+name: Update LME nickel price and USD/INR rate
 on:
   schedule:
-    - cron: "30 15 * * 1-5"   # LME official prices are out by ~13:25 London
+    - cron: "30 15 * * *"     # LME official prices are out by ~13:25 London; daily so the FX day-on-day change stays current
     - cron: "30 18 * * 1-5"   # second try in case the source was late
   workflow_dispatch: {}
 permissions:
@@ -11,10 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/fetch_nickel.py nickel.json
+      - name: LME nickel (a failure here must not block the FX rate)
+        run: python3 scripts/fetch_nickel.py nickel.json || echo "nickel update failed, keeping previous nickel.json"
+      - name: USD/INR rate (independent: a failure here must not block nickel)
+        run: python3 scripts/fetch_fx.py fx.json || echo "fx update failed, keeping previous fx.json"
       - name: Commit if changed
         run: |
           git config user.name "rinox-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add nickel.json
-          git diff --cached --quiet || (git commit -m "Update LME nickel cash price" && git push)
+          git add $(ls nickel.json fx.json 2>/dev/null)
+          git diff --cached --quiet || (git commit -m "Update LME nickel and USD/INR rates" && git push)
