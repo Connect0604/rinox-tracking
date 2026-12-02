@@ -7,7 +7,7 @@
    the app's own existing "Could not load this tab" / "Sync failed" states,
    which is the honest behavior. */
 
-var SHELL_CACHE = "rinox-shell-v11";
+var SHELL_CACHE = "rinox-shell-v12";
 var SHELL_FILES = [
   "./",
   "./index.html",
@@ -45,7 +45,7 @@ self.addEventListener("fetch", function(e){
   if(e.request.method !== "GET" || url.indexOf("docs.google.com") !== -1 || url.indexOf("nickel.json") !== -1) return;
 
   var sameOrigin = url.indexOf(self.location.origin) === 0;
-  var isChartJs = url.indexOf("cdnjs.cloudflare.com/ajax/libs/Chart.js") !== -1;
+  var isChartJs = url.indexOf("cdnjs.cloudflare.com/ajax/libs/Chart.js") !== -1 || url.indexOf("cdnjs.cloudflare.com/ajax/libs/jspdf") !== -1;
   if(!sameOrigin && !isChartJs) return;
 
   /* The page itself (index.html) is network-first: online, you always get the

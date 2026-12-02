@@ -343,7 +343,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 #dnPrint .dn-to b{font-size:10.5px}
 #dnPrint .dn-title{text-align:center;font:bold 13px "Times New Roman",serif;text-decoration:underline;margin:0 0 10px}
 #dnPrint .dn-debit{font:12.5px Cambria,"Times New Roman",serif;margin:0 0 6px 8px}
-#dnPrint .dn-grid{display:grid;grid-template-columns:14fr 15fr 16fr 11fr 12fr 14fr 8fr 10fr;
+#dnPrint .dn-grid{display:grid;grid-template-columns:13fr 14fr 15fr 11fr 12fr 17fr 8fr 10fr;
   border-top:1px solid #000;border-left:1px solid #000;font-size:11px}
 #dnPrint .dn-c{border-right:1px solid #000;border-bottom:1px solid #000;padding:3px 4px;
   min-height:11mm;overflow-wrap:break-word;text-align:left;break-inside:avoid}
@@ -540,7 +540,8 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     </div>
     <label for="dnOtherD">Other charges description (e.g. PSIC)</label><input id="dnOtherD">
     <div class="acts"><button type="button" class="btn" id="dnCancel">Cancel</button>
-      <button type="submit" class="btn primary">Print / Save as PDF</button></div>
+      <button type="button" class="btn" id="dnPdf">Save PDF</button>
+      <button type="submit" class="btn primary" id="dnPrintBtn">Print</button></div>
   </form>
 </div>
 <div class="dnbusy" id="dnBusy" hidden role="status" aria-live="polite">
@@ -553,6 +554,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 <div id="dnPrint" aria-hidden="true"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <script>
 (function(){
 "use strict";
@@ -2373,23 +2375,173 @@ var dnCloseFn = null;
 $("dnAgain").onclick = function(){ if(dnAgainFn) dnAgainFn(); };
 $("dnBusyClose").onclick = function(){ if(dnCloseFn) dnCloseFn(); else dnBusy(false); };
 
+/* ---------- PDF file (used where the browser cannot print) ----------
+   iPhone/iPad web apps launched from the Home Screen do not support
+   window.print() at all, so the note is also drawn straight into a PDF and
+   handed to the share sheet (Save to Files / Print / Mail / WhatsApp). */
+function dnModel(f){
+  var rate = num2(f.rate), other = num2(f.other), rows = buildDnLines(dnRec, rate), tq = 0, tv = 0, tc = 0;
+  rows.forEach(function(L){ if(L.qty != null) tq += L.qty; if(L.val != null) tv += L.val; if(L.comm != null) tc += L.comm; });
+  if(other) tc += other;
+  return { rate:rate, other:other, rows:rows, tq:tq, tv:tv, tc:tc };
+}
+/* jsPDF is handed raw image data (via a canvas) rather than the <img>, so it
+   never makes its own network request for the file */
+function dnImgData(img){
+  if(img._dn) return img._dn;
+  if(!img.complete || !img.naturalWidth) throw new Error("the logo image hasn't loaded yet");
+  var c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext("2d").drawImage(img, 0, 0);
+  return (img._dn = c.toDataURL("image/jpeg", 0.92));
+}
+function buildDnPdf(f, sc){
+  var J = window.jspdf.jsPDF, doc = new J({ unit:"mm", format:"a4", compress:true });
+  var m = dnModel(f), L = 12, W = 186, y = 8 * sc, PT = 0.75 * sc;     /* css px -> pt, scaled */
+  var lh = function(pt, k){ return pt * 0.3528 * (k || 1.35); };
+  var font = function(fam, st, pt){ doc.setFont(fam, st); doc.setFontSize(pt); };
+  doc.setTextColor(0); doc.setDrawColor(0); doc.setLineWidth(0.2);
+
+  /* logo */
+  var lw = 80 * sc, lhgt = lw * 324 / 1214;
+  doc.addImage(dnImgData(dnImgs.logo), "JPEG", L, y, lw, lhgt); y += lhgt + 8 * sc;
+
+  /* date (with superscript ordinal) and D/N no */
+  var d = f.date, day = ("0"+d.getDate()).slice(-2), n = d.getDate();
+  var ord = (n>=11&&n<=13) ? "th" : ({1:"st",2:"nd",3:"rd"}[n%10] || "th");
+  var rest = " " + d.toLocaleString("en-GB",{month:"short"}).toUpperCase() + ", " + d.getFullYear();
+  font("helvetica","normal",11.5*PT); y += lh(11.5*PT);
+  doc.text(day, L, y); var x = L + doc.getTextWidth(day);
+  font("helvetica","normal",7.5*PT); doc.text(ord, x, y - 1.3*sc); x += doc.getTextWidth(ord);
+  font("helvetica","normal",11.5*PT); doc.text(rest, x, y);
+  doc.text("D/N#: " + f.no, L + W, y, { align:"right" }); y += 3 * sc;
+
+  /* addressee */
+  font("helvetica","bold",10.5*PT); y += lh(10.5*PT, 1.6); doc.text(f.to.toUpperCase(), L, y);
+  font("helvetica","normal",10.5*PT);
+  f.addr.split(/\r?\n/).filter(Boolean).concat(f.tax ? [f.tax] : []).forEach(function(t){ y += lh(10.5*PT, 1.6); doc.text(t, L, y); });
+
+  /* title */
+  y += 6 * sc; font("times","bold",13*PT);
+  var tw = doc.getTextWidth("COMMISSION NOTE"), cx = L + W/2;
+  doc.text("COMMISSION NOTE", cx, y, { align:"center" }); doc.line(cx - tw/2, y + 0.8, cx + tw/2, y + 0.8);
+  y += 6 * sc; font("times","normal",12*PT); doc.text("We debit to you for commissions as under:", L + 2, y); y += 2.5 * sc;
+
+  /* table */
+  var fr = [13,14,15,11,12,17,8,10], cw = fr.map(function(v){ return W * v / 100; }), pad = 1.3 * sc, minH = 11 * sc;
+  var rowsOut = [];
+  rowsOut.push({ cells:["SALES CONTRACT NO.","CONSIGNEE / BUYER","MATERIAL","QUANTITY SHIPPED","Value","Invoice #","Comm rate","Comm Amount"], head:1 });
+  m.rows.forEach(function(r){
+    rowsOut.push({ cells:[r.contract, r.buyer, r.material, r.qty != null ? qty(r.qty) + " MTS" : "", usd2(r.val),
+      r.invoice, m.rate != null ? "$" + m.rate + "/MT" : "", usd2(r.comm)] });
+  });
+  if(m.other) rowsOut.push({ cells:["ADD","OTHER CHARGES" + (f.otherD ? "-" + f.otherD.toUpperCase() : ""),"","","","","",usd2(m.other)] });
+  rowsOut.push({ cells:["","","","","","","",""] });
+  rowsOut.push({ cells:["","","", m.tq ? qty(m.tq) + " MTS" : "", usd2(m.tv || null), "","", usd2(m.tc)], tot:1 });
+  rowsOut.forEach(function(r){
+    font("helvetica", (r.head || r.tot) ? "bold" : "normal", (r.head ? 10.5 : 11) * PT);
+    var lines = r.cells.map(function(t, i){ return doc.splitTextToSize(String(t), cw[i] - 2*pad); });
+    var n = Math.max.apply(null, lines.map(function(l){ return l.length; }));
+    var h = Math.max(n * lh((r.head ? 10.5 : 11) * PT, 1.3) + 2*pad, (r.head || r.tot) ? 0 : minH);
+    var cx0 = L;
+    lines.forEach(function(l, i){
+      doc.rect(cx0, y, cw[i], h);
+      if(r.head) doc.text(l, cx0 + cw[i]/2, y + pad + lh(10.5*PT, 1.0), { align:"center", lineHeightFactor:1.3 });
+      else doc.text(l, cx0 + pad, y + pad + lh(11*PT, 1.0), { lineHeightFactor:1.3 });
+      cx0 += cw[i];
+    });
+    y += h;
+  });
+
+  /* amount in words + payment instructions */
+  y += 7 * sc; font("times","bold",11.5*PT); doc.text(usdWords(m.tc), L + 2, y);
+  y += 7 * sc; font("times","bold",11.5*PT); doc.text("Payment Instructions:", L + 2, y);
+  doc.line(L + 2, y + 0.7, L + 2 + doc.getTextWidth("Payment Instructions:"), y + 0.7);
+  font("times","normal",11*PT);
+  ["Beneficiary: RINOX INDIA","Bank Details:- FEDERAL BANK,",
+   "Bank Address: - NO. 3 & 4, GROUND FLOOR, AUM SUPREME, BAIL BAZAR CIRCLE, KALYAN (W)- THANE 421 301",
+   "Account Number:- 15420 20000 9135","Swift Code:- FDRLINBBIBD"].forEach(function(t){ y += lh(11*PT, 1.55); doc.text(t, L + 2, y); });
+  font("times","bold",11*PT); y += lh(11*PT, 1.55); doc.text("Kindly mention : purpose of remittance Indenting Commission", L + 2, y);
+
+  /* signature stamp */
+  y += 6 * sc;
+  if(dnImgs.sig){ var sw = 38 * sc, sh = sw * 444 / 1072; doc.addImage(dnImgData(dnImgs.sig), "JPEG", L + 2, y, sw, sh); y += sh; }
+  else { font("helvetica","bold",13*PT); y += lh(13*PT); doc.text("For RINOX INDIA", L + 2, y); y += 14 * sc; font("helvetica","bold",10.5*PT); doc.text("Proprietor", L + 2, y); }
+
+  /* footer */
+  y += 7 * sc; doc.setDrawColor(74,123,167); doc.line(L + 14, y, L + W, y); doc.setDrawColor(0);
+  font("helvetica","bold",10.5*PT);
+  y += lh(10.5*PT, 1.7); doc.text("C 406, GAJANAN SAMRUDDHI, NEAR KDMC I WARD, KHADEGOLIWALI, KALYAN EAST- THANE 421 306", L + 14, y);
+  y += lh(10.5*PT, 1.7); doc.text("GSTIN : 27FGYPS0558A1ZX", L + 14 + 48, y);
+  font("helvetica","normal",10.5*PT); y += lh(10.5*PT, 2.0);
+  var cx1 = L + 14 + 8;
+  ["Website:- www.rinoxindia.com","(T) +91-98210-23146","priya.suseelan@rinoxindia.com"].forEach(function(t){
+    doc.text(t, cx1, y); cx1 += doc.getTextWidth(t) + 7; });
+  return { doc:doc, endY:y, total:m.tc };
+}
+/* try full size first; shrink until everything fits on the one A4 page */
+function buildDnPdfFitted(f){
+  var sc = 1, out;
+  for(; sc >= 0.55; sc -= 0.05){ out = buildDnPdf(f, sc); if(out.endY <= 288) break; }
+  return out;
+}
+function dnFileName(f, total){ return "Rinox_" + f.no.split("/")[0].trim() + "-" + total.toFixed(2) + ".pdf"; }
+
+function savePdf(f){
+  if(!window.jspdf){ alert("The PDF tool hasn't loaded yet — check your internet connection and try again."); return; }
+  dnBusy(true, "Creating PDF…");
+  var fail = function(err){ dnBusy(false); alert("Could not create the PDF: " + (err && err.message || err)); };
+  var out, blob, name;
+  try{
+    preloadDnImgs();
+    out = buildDnPdfFitted(f); name = dnFileName(f, out.total); blob = out.doc.output("blob");
+  }catch(err){ return fail(err); }
+  var file = new File([blob], name, { type:"application/pdf" });
+  /* share sheet first (works in the iPhone Home Screen app), plain download otherwise */
+  if(navigator.canShare && navigator.canShare({ files:[file] })){
+    navigator.share({ files:[file], title:name }).then(function(){ dnBusy(false); },
+      function(err){ if(err && err.name === "AbortError") dnBusy(false); else fail(err); });
+  } else {
+    var url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+    dnBusy(false);
+  }
+}
+
+/* Home Screen web apps on iPhone/iPad cannot print: offer PDF only there */
+var DN_NO_PRINT = (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) &&
+  (navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
+if(DN_NO_PRINT){ $("dnPrintBtn").hidden = true; $("dnPdf").classList.add("primary"); }
+
 $("printDn").onclick = function(){ if(dnRec) openDnForm(dnRec); };
 $("dnCancel").onclick = closeDnForm;
 $("dnDlg").onclick = function(e){ if(e.target === this) closeDnForm(); };
-$("dnForm").onsubmit = function(e){
-  e.preventDefault();
+/* read + validate the form; remembers the supplier's address and the last D/N number */
+function collectDn(){
   var dp = $("dnDate").value.split("-"), f = {
     no: $("dnNo").value.trim(), date: new Date(+dp[0], +dp[1]-1, +dp[2]), to: $("dnTo").value.trim(),
     addr: $("dnAddr").value, tax: $("dnTax").value.trim(),
     rate: $("dnRate").value, other: $("dnOther").value, otherD: $("dnOtherD").value.trim()
   };
-  if(num2(f.rate) == null){ $("dnRate").focus(); return; }
+  if(num2(f.rate) == null){ $("dnRate").focus(); return null; }
   var all = lsGet(DN_PARTY_KEY, {}); all[norm(v(dnRec,"supplier"))] = { addr:f.addr, tax:f.tax }; lsSet(DN_PARTY_KEY, all);
   var m = /^(\d+)\s*\/\s*(\d{2}-\d{2})$/.exec(f.no);
   if(m){ var last = lsGet(DN_LAST_KEY, {}); if(last.fy !== m[2] || +m[1] > (last.seq|0)) lsSet(DN_LAST_KEY, { fy:m[2], seq:+m[1] }); }
+  return f;
+}
+$("dnForm").onsubmit = function(e){
+  e.preventDefault();
+  var f = collectDn(); if(!f) return;
   closeDnForm();
   try{ printDn(f); }
   catch(err){ dnBusy(false); document.body.classList.remove("printing"); alert("Could not prepare the note: " + err.message); }
+};
+$("dnPdf").onclick = function(){
+  if(!$("dnForm").reportValidity()) return;
+  var f = collectDn(); if(!f) return;
+  closeDnForm();
+  savePdf(f);
 };
 
 /* ============================ CSV ============================ */
