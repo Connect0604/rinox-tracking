@@ -287,6 +287,13 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dnbox .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .dnbox .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 #dnPrint{display:none}
+.dnbusy{position:fixed;inset:0;z-index:90;background:rgba(11,11,11,.55);display:flex;
+  flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;
+  font-size:14px;text-align:center;padding:24px}
+.dnbusy[hidden]{display:none}
+.dnbusy .spin{width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.3);
+  border-top-color:#fff;animation:dnspin .8s linear infinite}
+@keyframes dnspin{to{transform:rotate(360deg)}}
 .lots{overflow-x:auto;border:1px solid var(--border);border-radius:10px}
 .lots table{border-collapse:collapse;width:100%;font-size:12.5px;white-space:nowrap}
 .lots th{text-align:left;font-weight:600;color:var(--muted);background:var(--surface-2);
@@ -535,6 +542,9 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <div class="acts"><button type="button" class="btn" id="dnCancel">Cancel</button>
       <button type="submit" class="btn primary">Print / Save as PDF</button></div>
   </form>
+</div>
+<div class="dnbusy" id="dnBusy" hidden role="status" aria-live="polite">
+  <div class="spin" aria-hidden="true"></div><div id="dnBusyTxt">Preparing your commission note…</div>
 </div>
 <div id="dnPrint" aria-hidden="true"></div>
 
@@ -2308,6 +2318,14 @@ function fitDnToPage(){
     P.style.zoom = z.toFixed(3);   /* % widths are not scaled by zoom, so it still fills the page */
   }
 }
+/* Busy overlay: shown from the tap until the print dialog has come and gone,
+   so the screen never just sits there. Hidden in print by the print CSS. */
+var dnBusyTimer = null;
+function dnBusy(on, msg){
+  clearTimeout(dnBusyTimer);
+  if(msg) $("dnBusyTxt").textContent = msg;
+  $("dnBusy").hidden = !on;
+}
 function printDn(f){
   var out = renderDnNote(f), old = document.title;
   fitDnToPage();
@@ -2315,10 +2333,17 @@ function printDn(f){
   document.title = "Rinox_" + f.no.split("/")[0].trim() + "-" + out.total.toFixed(2);
   document.body.classList.add("printing");
   var done = function(){ window.removeEventListener("afterprint", done);
-    document.body.classList.remove("printing"); document.title = old; };
+    document.body.classList.remove("printing"); document.title = old; dnBusy(false); };
   window.addEventListener("afterprint", done);
   /* wait for the logo and signature so neither is ever missing from the print */
-  var left = 0, go = function(){ if(--left <= 0) window.print(); };
+  var left = 0, go = function(){
+    if(--left > 0) return;
+    dnBusy(true, "Opening print dialog — choose “Save as PDF”…");
+    window.print();
+    /* print() blocks on desktop; on phones it returns at once and afterprint
+       may never fire, so don't leave the overlay up for good */
+    dnBusyTimer = setTimeout(function(){ dnBusy(false); }, 4000);
+  };
   out.imgs.forEach(function(im){ if(!im.complete){ left++; im.onload = go; im.onerror = go; } });
   if(left === 0){ left = 1; go(); }
 }
@@ -2338,7 +2363,12 @@ $("dnForm").onsubmit = function(e){
   var m = /^(\d+)\s*\/\s*(\d{2}-\d{2})$/.exec(f.no);
   if(m){ var last = lsGet(DN_LAST_KEY, {}); if(last.fy !== m[2] || +m[1] > (last.seq|0)) lsSet(DN_LAST_KEY, { fy:m[2], seq:+m[1] }); }
   closeDnForm();
-  printDn(f);
+  dnBusy(true, "Preparing your commission note…");
+  /* give the overlay a moment to paint before the heavy work / print() */
+  setTimeout(function(){
+    try{ printDn(f); }
+    catch(err){ dnBusy(false); document.body.classList.remove("printing"); alert("Could not prepare the note: " + err.message); }
+  }, 250);
 };
 
 /* ============================ CSV ============================ */
