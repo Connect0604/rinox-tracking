@@ -791,8 +791,9 @@ function fetchFx(){
     .then(function(r){ if(!r.ok) throw new Error("http"); return r.json(); })
     .then(function(d){
       var when = new Date(d.asOf + "T00:00:00");
-      if(typeof d.rate !== "number" || isNaN(when) || daysBetween(when, new Date()) > 3) throw new Error("stale");
-      showFx(d.rate, fmtDate(when), typeof d.prevRate === "number" ? d : null);
+      /* official rates are published on working days only, so allow a long weekend / holiday */
+      if(typeof d.rate !== "number" || isNaN(when) || daysBetween(when, new Date()) > 5) throw new Error("stale");
+      showFx(d.rate, fmtDate(when), typeof d.prevRate === "number" ? d : null, d.source);
     })
     .catch(function(){ fetchFxDirect(); });
 }
@@ -818,9 +819,11 @@ function fetchFxDirect(){
 /* hist (optional): { prevRate, prevAsOf } -> adds the day-on-day change.
    Up = the dollar buys more rupees (rupee weaker). Shown to 2 dp; changes
    smaller than half a paisa read as unchanged. */
-function showFx(rate, asOf, hist){
+var FX_SRC = { FBIL:"FBIL reference rate (RBI)", ECB:"ECB reference rate" };
+function showFx(rate, asOf, hist, source){
   var badge = $("fxBadge");
   badge.innerHTML = "";
+  badge.title = "USD/INR" + (source ? " \u00b7 " + (FX_SRC[source] || source) : "");
   badge.appendChild(document.createTextNode(asOf + " · $1 = "));
   badge.appendChild(el("b", null, "₹" + rate.toLocaleString("en-IN",{maximumFractionDigits:2})));
   if(hist && hist.prevRate > 0){
