@@ -93,6 +93,23 @@ body{
   transition:background .12s ease,border-color .12s ease,transform .12s ease;
 }
 .btn[hidden]{display:none !important}
+.btn.icon{padding:7px 9px}
+.btn.icon svg{display:block}
+.setov{position:fixed;inset:0;background:rgba(11,11,11,.5);display:flex;align-items:center;
+  justify-content:center;z-index:80;padding:16px}
+.setov[hidden]{display:none}
+.setbox{background:var(--surface);color:var(--ink);border-radius:14px;width:min(440px,100%);
+  max-height:100%;overflow-y:auto;padding:18px 20px 20px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.setbox h3{margin:0 0 2px;font-size:16px}
+.setbox .hint{margin:0 0 12px;font-size:12px;color:var(--muted)}
+.setbox h4{margin:14px 0 8px;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:10px;
+  padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.opt input{margin-top:3px;accent-color:var(--accent)}
+.opt b{display:block;font-size:13.5px}
+.opt span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.setbox .acts{display:flex;justify-content:flex-end;margin-top:14px}
 .btn:hover{background:var(--surface-2);border-color:var(--line)}
 .btn:active{transform:scale(.97)}
 .btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
@@ -379,6 +396,9 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <div class="fx" id="niBadge" hidden title="LME Nickel Cash (Official Settlement), USD per tonne"></div>
     <div class="sync"><span class="dot busy" id="dot"></span><span id="syncTxt">Loading…</span></div>
     <select id="fYear" aria-label="Filter by year" hidden></select>
+    <button class="btn icon" id="settingsBtn" aria-label="Settings" title="Settings">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
     <button class="btn" id="refresh">Refresh</button>
     <a class="btn" id="sheetLink" target="_blank" rel="noopener">Open sheet ↗</a>
   </header>
@@ -544,6 +564,18 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <button type="button" class="btn" id="dnPdf">Save PDF</button>
       <button type="submit" class="btn primary" id="dnPrintBtn">Print</button></div>
   </form>
+</div>
+<div class="setov" id="setDlg" hidden role="dialog" aria-modal="true" aria-labelledby="setT">
+  <div class="setbox">
+    <h3 id="setT">Settings</h3>
+    <p class="hint">Saved on this device only.</p>
+    <h4>Currency rate (USD → INR)</h4>
+    <label class="opt"><input type="radio" name="fxView" value="market">
+      <div><b>Market rate</b><span>Daily market rate with the change from the previous day. Updated once a day.</span></div></label>
+    <label class="opt"><input type="radio" name="fxView" value="official">
+      <div><b>Official rate</b><span>Central-bank reference rate (FBIL, or ECB when FBIL is behind), with the change from the previous working day.</span></div></label>
+    <div class="acts"><button type="button" class="btn primary" id="setClose">Done</button></div>
+  </div>
 </div>
 <div class="dnbusy" id="dnBusy" hidden role="status" aria-live="polite">
   <div class="spin" aria-hidden="true"></div><div id="dnBusyTxt">Preparing your commission note…</div>
@@ -782,21 +814,58 @@ function fetchAlt(names, getLive, getLiveJob){
    weekend's rate is really Friday's), and mislabeling it would be the same
    kind of staleness-as-current problem avoided elsewhere in this app. */
 var FX_CACHE_KEY = "rinox_fx_v1";
-/* Preferred: fx.json, written daily by a scheduled GitHub job, which also holds
-   the previous day's rate so the badge can show up/down. If it is missing or
-   stale, fall back to asking the rate API directly (no arrow then). */
+
+/* ---- per-device settings (remembered in this browser only) ---- */
+var SETTINGS_KEY = "rinox_settings_v1";
+var settings = (function(){
+  try{ var x = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null"); return x && typeof x === "object" ? x : {}; }
+  catch(e){ return {}; }
+})();
+function saveSettings(){ try{ localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }catch(e){} }
+function fxView(){ return settings.fx === "official" ? "official" : "market"; }
+
+/* Two views of the currency badge, chosen in Settings:
+   Market   - fx.json (daily market rate + previous day); falls back to asking
+              the rate API directly (no arrow) if the file is missing or stale.
+   Official - fx-official.json (FBIL / ECB reference rate + previous day); if it
+              is missing or stale the badge says so rather than quietly showing
+              a different kind of rate under the "official" label.
+   fxSeq stops a slow reply for the old view overwriting the new one. */
+var fxSeq = 0;
 function fetchFx(){
-  var badge = $("fxBadge");
+  var tok = ++fxSeq;
+  if(fxView() === "official") fetchFxOfficial(tok); else fetchFxMarket(tok);
+}
+function fetchFxMarket(tok){
   fetch("fx.json", {cache:"no-cache"})
     .then(function(r){ if(!r.ok) throw new Error("http"); return r.json(); })
     .then(function(d){
       var when = new Date(d.asOf + "T00:00:00");
       if(typeof d.rate !== "number" || isNaN(when) || daysBetween(when, new Date()) > 3) throw new Error("stale");
+      if(tok !== fxSeq) return;
       showFx(d.rate, fmtDate(when), typeof d.prevRate === "number" ? d : null);
     })
-    .catch(function(){ fetchFxDirect(); });
+    .catch(function(){ if(tok === fxSeq) fetchFxDirect(tok); });
 }
-function fetchFxDirect(){
+var FX_SRC = { FBIL:"FBIL", ECB:"ECB" };
+function fetchFxOfficial(tok){
+  fetch("fx-official.json", {cache:"no-cache"})
+    .then(function(r){ if(!r.ok) throw new Error("http"); return r.json(); })
+    .then(function(d){
+      var when = new Date(d.asOf + "T00:00:00");
+      /* official rates come out on working days only: allow a long weekend / holiday */
+      if(typeof d.rate !== "number" || isNaN(when) || daysBetween(when, new Date()) > 5) throw new Error("stale");
+      if(tok !== fxSeq) return;
+      showFx(d.rate, fmtDate(when), typeof d.prevRate === "number" ? d : null, d.source);
+    })
+    .catch(function(){
+      if(tok !== fxSeq) return;
+      var badge = $("fxBadge"); badge.innerHTML = "";
+      badge.appendChild(document.createTextNode("Official rate unavailable"));
+      badge.title = "The official reference rate could not be loaded. Switch to Market rate in Settings."; badge.hidden = false;
+    });
+}
+function fetchFxDirect(tok){
   var badge = $("fxBadge");
   try{
     var cached = JSON.parse(localStorage.getItem(FX_CACHE_KEY) || "null");
@@ -809,19 +878,20 @@ function fetchFxDirect(){
     .then(function(d){
       if(d.result !== "success" || !d.rates || !d.rates.INR) throw new Error("bad response");
       var asOf = fmtDate(new Date(d.time_last_update_utc));
-      showFx(d.rates.INR, asOf);
       try{ localStorage.setItem(FX_CACHE_KEY, JSON.stringify(
         { rate:d.rates.INR, asOf:asOf, fetchedOn:new Date().toDateString() })); }catch(e){}
+      if(tok === fxSeq) showFx(d.rates.INR, asOf);
     })
-    .catch(function(){ badge.hidden = true; });
+    .catch(function(){ if(tok === fxSeq) badge.hidden = true; });
 }
 /* hist (optional): { prevRate, prevAsOf } -> adds the day-on-day change.
    Up = the dollar buys more rupees (rupee weaker). Shown to 2 dp; changes
    smaller than half a paisa read as unchanged. */
-function showFx(rate, asOf, hist){
+function showFx(rate, asOf, hist, source){
   var badge = $("fxBadge");
   badge.innerHTML = "";
-  badge.appendChild(document.createTextNode(asOf + " · $1 = "));
+  badge.title = source ? (source === "FBIL" ? "FBIL reference rate (RBI), USD/INR" : source + " reference rate, USD/INR") : "Market rate, USD/INR";
+  badge.appendChild(document.createTextNode(asOf + " · " + (source ? FX_SRC[source] + " · " : "") + "$1 = "));
   badge.appendChild(el("b", null, "₹" + rate.toLocaleString("en-IN",{maximumFractionDigits:2})));
   if(hist && hist.prevRate > 0){
     var diff = Math.round((rate - hist.prevRate) * 100) / 100, pct = diff / hist.prevRate * 100;
@@ -2574,6 +2644,21 @@ $("dnPdf").onclick = function(){
   savePdf(f);
 };
 
+/* ============================ settings dialog ============================ */
+function openSettings(){
+  var v = fxView();
+  document.querySelectorAll('input[name="fxView"]').forEach(function(r){ r.checked = (r.value === v); });
+  $("setDlg").hidden = false;
+  var c = document.querySelector('input[name="fxView"]:checked'); if(c) c.focus();
+}
+function closeSettings(){ $("setDlg").hidden = true; $("settingsBtn").focus(); }
+$("settingsBtn").onclick = openSettings;
+$("setClose").onclick = closeSettings;
+$("setDlg").onclick = function(e){ if(e.target === this) closeSettings(); };
+document.querySelectorAll('input[name="fxView"]').forEach(function(r){
+  r.onchange = function(){ if(!r.checked) return; settings.fx = r.value; saveSettings(); fetchFx(); };
+});
+
 /* ============================ CSV ============================ */
 function exportCsv(){
   var isClaim = current().kind === "claim";
@@ -2647,6 +2732,7 @@ $("ov").onclick = function(e){ if(e.target === this) closePanel(); };
 $("drillClose").onclick = function(){ $("cardDrill").hidden = true; };
 $("trendPeriod").onchange = function(){ state.trendPeriod = this.value; renderOverview(); };
 document.addEventListener("keydown", function(e){
+  if(e.key === "Escape" && !$("setDlg").hidden){ closeSettings(); return; }
   if(e.key === "Escape" && !$("dnDlg").hidden){ closeDnForm(); return; }
   if(e.key === "Escape" && !$("ov").hidden) closePanel();
   if(e.key === "Escape" && $("ov").hidden && !$("cardDrill").hidden) $("cardDrill").hidden = true;
