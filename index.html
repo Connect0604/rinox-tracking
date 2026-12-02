@@ -272,6 +272,21 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .kv dd{margin:0;color:var(--ink);word-break:break-word}
 .kv dd .more{display:block;color:var(--ink-2);font-size:12.5px}
 .money{font-variant-numeric:tabular-nums}
+#printDn:not([hidden]){margin-left:auto}
+#printDn:not([hidden]) + .x{margin-left:4px}
+.dnov{position:fixed;inset:0;background:rgba(11,11,11,.5);display:flex;align-items:center;
+  justify-content:center;z-index:70;padding:16px}
+.dnov[hidden]{display:none}
+.dnbox{background:var(--surface);border-radius:14px;width:min(460px,100%);max-height:100%;
+  overflow-y:auto;padding:18px 20px 20px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.dnbox h3{margin:0 0 4px;font-size:16px}
+.dnbox .hint{margin:0 0 12px;font-size:12px;color:var(--muted)}
+.dnbox label{display:block;font-size:12px;color:var(--muted);margin:10px 0 3px}
+.dnbox input,.dnbox textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;
+  padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.dnbox .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dnbox .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#dnPrint{display:none}
 .lots{overflow-x:auto;border:1px solid var(--border);border-radius:10px}
 .lots table{border-collapse:collapse;width:100%;font-size:12.5px;white-space:nowrap}
 .lots th{text-align:left;font-weight:600;color:var(--muted);background:var(--surface-2);
@@ -306,6 +321,35 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   .bar{grid-template-columns:minmax(70px,110px) 1fr auto}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+@media print{
+  @page{size:A4;margin:10mm 12mm}
+  body.printing > *:not(#dnPrint){display:none !important}
+  body.printing{background:#fff !important;overflow:visible !important}
+  body.printing #dnPrint{display:block}
+}
+#dnPrint{color:#000;background:#fff;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.5}
+#dnPrint .dn-logo{width:85mm;display:block;margin:6mm 0 14mm}
+#dnPrint .dn-top{display:flex;justify-content:space-between;align-items:flex-end;font-size:11.5px}
+#dnPrint .dn-to{font-size:10.5px;line-height:1.75;margin-top:6px}
+#dnPrint .dn-to b{font-size:10.5px}
+#dnPrint .dn-title{text-align:center;font:bold 13px "Times New Roman",serif;text-decoration:underline;margin:-4px 0 14px}
+#dnPrint .dn-debit{font:12.5px Cambria,"Times New Roman",serif;margin:0 0 6px 8px}
+#dnPrint table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:11px}
+#dnPrint th,#dnPrint td{border:1px solid #000;padding:3px 4px;vertical-align:top;text-align:left;word-wrap:break-word}
+#dnPrint th{font-weight:bold;text-align:center;font-size:10.5px;color:#000;background:none;
+  text-transform:none;letter-spacing:0;white-space:normal;position:static;padding:4px 3px}
+#dnPrint td{height:15mm}
+#dnPrint tr.dn-tot td{height:auto;font-weight:bold}
+#dnPrint .dn-words{font:bold 11.5px Cambria,"Times New Roman",serif;margin:18px 0 10px 8px}
+#dnPrint .dn-pay{font:11px "Times New Roman",serif;line-height:1.75;margin-left:8px}
+#dnPrint .dn-pay h4{margin:0 0 6px;font-size:11.5px;text-decoration:underline}
+#dnPrint .dn-sig{margin:22px 0 0 8px;font-weight:bold;font-size:13px}
+#dnPrint .dn-sig small{display:block;font-size:10.5px;margin-top:16mm}
+#dnPrint .dn-foot{display:block;border-top:1px solid #4a7ba7;margin:10mm 0 0 14mm;padding-top:6px;font-weight:bold;font-size:10.5px;color:#000}
+#dnPrint .dn-foot div{margin-bottom:6px}
+#dnPrint .dn-foot div:nth-child(2){margin-left:48mm}
+#dnPrint .dn-foot .dn-ct{font-weight:normal;display:flex;gap:26px;margin-top:14px;margin-left:8mm;color:#000}
 </style>
 </head>
 <body>
@@ -461,11 +505,34 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
         <h2 id="pTitle"></h2>
         <p id="pSub"></p>
       </div>
+      <button class="btn" id="printDn" hidden>Print note</button>
       <button class="x" id="close" aria-label="Close">×</button>
     </div>
     <div class="pbody" id="pBody"></div>
   </div>
 </div>
+
+<div class="dnov" id="dnDlg" hidden role="dialog" aria-modal="true" aria-labelledby="dnT">
+  <form class="dnbox" id="dnForm">
+    <h3 id="dnT">Commission note</h3>
+    <p class="hint">Debit note to the supplier. Fill in what the sheet doesn't hold; address and tax ID are remembered on this device per supplier.</p>
+    <div class="two">
+      <div><label for="dnNo">D/N no</label><input id="dnNo" required></div>
+      <div><label for="dnDate">Date</label><input id="dnDate" type="date" required></div>
+    </div>
+    <label for="dnTo">Addressed to</label><input id="dnTo" required>
+    <label for="dnAddr">Address (one line per row)</label><textarea id="dnAddr" rows="3"></textarea>
+    <label for="dnTax">Tax ID line (e.g. EIN: 87-2591847)</label><input id="dnTax">
+    <div class="two">
+      <div><label for="dnRate">Comm rate (USD / MT)</label><input id="dnRate" inputmode="decimal" required></div>
+      <div><label for="dnOther">Other charges (USD)</label><input id="dnOther" inputmode="decimal" placeholder="optional"></div>
+    </div>
+    <label for="dnOtherD">Other charges description (e.g. PSIC)</label><input id="dnOtherD">
+    <div class="acts"><button type="button" class="btn" id="dnCancel">Cancel</button>
+      <button type="submit" class="btn primary">Print / Save as PDF</button></div>
+  </form>
+</div>
+<div id="dnPrint" aria-hidden="true"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.1/chart.umd.min.js"></script>
 <script>
@@ -529,7 +596,14 @@ var SHIPMENT_FIELDS = [
   { k:"courierEta",   h:["ETADATEOFCOURIER"],            g:"Documents", lbl:"Courier ETA" },
   { k:"docsReceived", h:["FINALDOCUMENTSRECEIVEDATE"],   g:"Documents", lbl:"Final docs received" },
 
-  { k:"remarks",      h:["REMARKS"],                     g:"Remarks",   lbl:"Remarks" }
+  { k:"remarks",      h:["REMARKS"],                     g:"Remarks",   lbl:"Remarks" },
+
+  /* Optional columns that pre-fill the Commission note form. Not shown in the
+     detail panel or CSV, and a value here never makes a blank row a record. */
+  { k:"dnNo",         h:["DNNO","DEBITNOTENO","COMMISSIONNOTENO"],         g:"Commission note", lbl:"D/N no",        noAny:1, noCsv:1 },
+  { k:"commRate",     h:["COMMRATE","COMMRATEUSDMT","COMMISSIONRATE"],     g:"Commission note", lbl:"Comm rate",     noAny:1, noCsv:1 },
+  { k:"otherDesc",    h:["OTHERCHARGESDESC","OTHERCHARGESDESCRIPTION"],    g:"Commission note", lbl:"Other charges", noAny:1, noCsv:1 },
+  { k:"otherAmt",     h:["OTHERCHARGESUSD","OTHERCHARGESAMOUNT"],          g:"Commission note", lbl:"Other charges (USD)", noAny:1, noCsv:1 }
 ];
 
 var CLAIM_FIELDS = [
@@ -1949,6 +2023,9 @@ function openPanel(rec, kind){
 
   var body = $("pBody");
   body.innerHTML = "";
+  /* Commission note: Completed tab shipments only */
+  dnRec = rec;
+  $("printDn").hidden = isClaim || state.tab !== "completed";
 
   if(!isClaim){
     var head = el("div","chips");
@@ -2070,11 +2147,185 @@ function closePanel(){
   if(lastFocus && lastFocus.focus) lastFocus.focus();
 }
 
+/* ============================ Commission note ============================
+   Debit note raised on the supplier for the commission. Printed straight from
+   the browser (Print -> Save as PDF), so no server or PDF library is needed.
+   Commission = shipped MT x rate, per lot line; "other charges" are added on.
+   The layout follows the note Rinox already issues. Signature is left blank
+   for hand-signing: this site is public, so no signature image is shipped. */
+var DN_PARTY_KEY = "rinox_dn_party_v1", DN_LAST_KEY = "rinox_dn_last_v1";
+var dnRec = null;
+function lsGet(k, d){ try{ var x = JSON.parse(localStorage.getItem(k)||"null"); return x==null ? d : x; }catch(e){ return d; } }
+function lsSet(k, val){ try{ localStorage.setItem(k, JSON.stringify(val)); }catch(e){} }
+
+function fyOf(d){ var y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear()-1;
+  return String(y).slice(2) + "-" + String(y+1).slice(2); }
+function pad3(n){ return ("00" + n).slice(-3); }
+/* next running number for the financial year: highest of the sheet's D/N no
+   column and the last number issued from this device, plus one */
+function nextDnSeq(fy){
+  var max = 0, re = /(\d+)\s*\/\s*(\d{2}-\d{2})/;
+  Object.keys(state.data).forEach(function(k){
+    (state.data[k]||[]).forEach(function(r){
+      vAll(r,"dnNo").forEach(function(t){ var m = re.exec(t); if(m && m[2]===fy) max = Math.max(max, +m[1]); });
+    });
+  });
+  var last = lsGet(DN_LAST_KEY, {});
+  if(last.fy === fy) max = Math.max(max, last.seq|0);
+  return max + 1;
+}
+var ONES = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve",
+  "Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+var TENS = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+function words(n){
+  if(n === 0) return "Zero";
+  if(n < 20) return ONES[n];
+  if(n < 100) return TENS[Math.floor(n/10)] + (n%10 ? " " + ONES[n%10] : "");
+  if(n < 1000) return ONES[Math.floor(n/100)] + " Hundred" + (n%100 ? " and " + words(n%100) : "");
+  var u = [[1e9,"Billion"],[1e6,"Million"],[1e3,"Thousand"]];
+  for(var i=0;i<u.length;i++) if(n >= u[i][0]){
+    var r = n % u[i][0];
+    return words(Math.floor(n/u[i][0])) + " " + u[i][1] + (r ? (r < 100 ? " and " : " ") + words(r) : "");
+  }
+}
+/* same wording as the existing notes: "Six Hundred and Six and Cents Seventy Five" */
+function usdWords(amt){
+  var c = Math.round(amt*100), d = Math.floor(c/100), ct = c%100;
+  return "(US Dollars " + words(d) + (ct ? " and Cents " + words(ct) : "") + " Only)";
+}
+function num2(t){ var n = parseFloat(String(t==null?"":t).replace(/[^0-9.\-]/g,"")); return isNaN(n) ? null : n; }
+function r2(n){ return Math.round(n*100)/100; }
+function usd2(n){ return n==null ? "" : "$" + n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+function openDnForm(rec){
+  dnRec = rec;
+  var today = new Date(), iso = today.getFullYear() + "-" + ("0"+(today.getMonth()+1)).slice(-2) + "-" + ("0"+today.getDate()).slice(-2);
+  var fy = fyOf(today), sup = v(rec,"supplier"), party = lsGet(DN_PARTY_KEY, {})[norm(sup)] || {};
+  $("dnNo").value = v(rec,"dnNo") || (pad3(nextDnSeq(fy)) + " / " + fy);
+  $("dnDate").value = iso;
+  $("dnTo").value = sup;
+  $("dnAddr").value = party.addr || "";
+  $("dnTax").value = party.tax || "";
+  $("dnRate").value = (v(rec,"commRate") || "").replace(/[^0-9.]/g,"");
+  var oa = rec.sum.otherAmt; if(oa == null) oa = num2(v(rec,"otherAmt"));
+  $("dnOther").value = oa != null ? oa : "";
+  $("dnOtherD").value = v(rec,"otherDesc") || "";
+  $("dnDlg").hidden = false;
+  $("dnRate").focus();
+}
+function closeDnForm(){ $("dnDlg").hidden = true; }
+
+function buildDnLines(rec, rate){
+  var multi = rec.lotRows && rec.lines >= 1 && rec.lotRows.length > 1;
+  var src = multi ? rec.lotRows : [null];
+  return src.map(function(lr){
+    var qty = lr ? num2(lr.shippedQty) : rec.sum.shippedQty;
+    var val = lr ? num2(lr.invoiceValue) : rec.sum.invoiceValue;
+    return {
+      contract: v(rec,"contractNo"), buyer: v(rec,"buyer"),
+      material: (lr && lr.material) || v(rec,"material"),
+      qty: qty == null ? null : qty, val: val == null ? null : val,
+      invoice: (lr && lr.invoice) || v(rec,"invoice"),
+      comm: (qty != null && rate != null) ? r2(qty*rate) : null
+    };
+  });
+}
+
+function renderDnNote(f){
+  var rate = num2(f.rate), other = num2(f.other);
+  var lines = buildDnLines(dnRec, rate);
+  var P = $("dnPrint"); P.innerHTML = "";
+  var logo = el("img","dn-logo"); logo.src = "assets/rinox-logo.jpg"; logo.alt = "Rinox India";
+  P.appendChild(logo);
+
+  var d = f.date, day = ("0"+d.getDate()).slice(-2), ord = (day>=11&&day<=13)?"th":({1:"st",2:"nd",3:"rd"}[d.getDate()%10]||"th");
+  var top = el("div","dn-top"), dl = el("div");
+  dl.appendChild(document.createTextNode(day)); dl.appendChild(el("sup",null,ord));
+  dl.appendChild(document.createTextNode(" " + d.toLocaleString("en-GB",{month:"short"}).toUpperCase() + ", " + d.getFullYear()));
+  top.appendChild(dl); top.appendChild(el("div",null,"D/N#: " + f.no));
+  P.appendChild(top);
+
+  var to = el("div","dn-to"); to.appendChild(el("b",null,f.to.toUpperCase()));
+  f.addr.split(/\r?\n/).filter(Boolean).forEach(function(l){ to.appendChild(el("div",null,l)); });
+  if(f.tax) to.appendChild(el("div",null,f.tax));
+  P.appendChild(to);
+  P.appendChild(el("div","dn-title","COMMISSION NOTE"));
+  P.appendChild(el("div","dn-debit","We debit to you for commissions as under:"));
+
+  var t = el("table"), cg = [17,17,18,11,11,11,7,8];
+  var colg = el("colgroup"); cg.forEach(function(w){ var c = el("col"); c.style.width = w + "%"; colg.appendChild(c); }); t.appendChild(colg);
+  var hr = el("tr");
+  ["SALES CONTRACT NO.","CONSIGNEE / BUYER","MATERIAL","QUANTITY SHIPPED","Value","Invoice #","Comm rate","Comm Amount"]
+    .forEach(function(h){ hr.appendChild(el("th",null,h)); });
+  var th = el("thead"); th.appendChild(hr); t.appendChild(th);
+  var tb = el("tbody"), tq = 0, tv = 0, tc = 0;
+  function row(cells, cls){ var tr = el("tr", cls); cells.forEach(function(c){ tr.appendChild(el("td",null,c)); }); tb.appendChild(tr); }
+  lines.forEach(function(L){
+    if(L.qty != null) tq += L.qty; if(L.val != null) tv += L.val; if(L.comm != null) tc += L.comm;
+    row([L.contract, L.buyer, L.material, L.qty != null ? qty(L.qty) + " MTS" : "", usd2(L.val),
+         L.invoice, rate != null ? "$" + rate + "/MT" : "", usd2(L.comm)]);
+  });
+  if(other){ tc += other; row(["ADD","OTHER CHARGES" + (f.otherD ? "-" + f.otherD.toUpperCase() : ""),"","","","","",usd2(other)]); }
+  row(["","","","","","","",""]);
+  row(["","","", tq ? qty(tq) + " MTS" : "", usd2(tv || null), "","", usd2(tc)], "dn-tot");
+  t.appendChild(tb); P.appendChild(t);
+  P.appendChild(el("div","dn-words", usdWords(tc)));
+
+  var pay = el("div","dn-pay"); pay.appendChild(el("h4",null,"Payment Instructions:"));
+  ["Beneficiary: RINOX INDIA","Bank Details:- FEDERAL BANK,",
+   "Bank Address: - NO. 3 & 4, GROUND FLOOR, AUM SUPREME, BAIL BAZAR CIRCLE, KALYAN (W)- THANE 421 301",
+   "Account Number:- 15420 20000 9135","Swift Code:- FDRLINBBIBD"]
+    .forEach(function(l){ pay.appendChild(el("div",null,l)); });
+  var kb = el("div",null,"Kindly mention : purpose of remittance Indenting Commission"); kb.style.fontWeight = "bold"; pay.appendChild(kb);
+  P.appendChild(pay);
+
+  var sg = el("div","dn-sig","For RINOX INDIA"); sg.appendChild(el("small",null,"Proprietor")); P.appendChild(sg);
+  var ft = el("div","dn-foot");
+  ft.appendChild(el("div",null,"C 406, GAJANAN SAMRUDDHI, NEAR KDMC I WARD, KHADEGOLIWALI, KALYAN EAST- THANE 421 306"));
+  ft.appendChild(el("div",null,"GSTIN : 27FGYPS0558A1ZX"));
+  var ct = el("div","dn-ct"); ["Website:- www.rinoxindia.com","(T) +91-98210-23146","priya.suseelan@rinoxindia.com"]
+    .forEach(function(x){ ct.appendChild(el("span",null,x)); });
+  ft.appendChild(ct); P.appendChild(ft);
+  return { total: tc, logo: logo };
+}
+
+function printDn(f){
+  var out = renderDnNote(f), old = document.title;
+  /* the saved PDF is named like the existing files: Rinox_006-606.75 */
+  document.title = "Rinox_" + f.no.split("/")[0].trim() + "-" + out.total.toFixed(2);
+  document.body.classList.add("printing");
+  var done = function(){ window.removeEventListener("afterprint", done);
+    document.body.classList.remove("printing"); document.title = old; };
+  window.addEventListener("afterprint", done);
+  var go = function(){ window.print(); };
+  /* wait for the logo so it is never missing from the print */
+  if(out.logo.complete) go(); else { out.logo.onload = go; out.logo.onerror = go; }
+}
+
+$("printDn").onclick = function(){ if(dnRec) openDnForm(dnRec); };
+$("dnCancel").onclick = closeDnForm;
+$("dnDlg").onclick = function(e){ if(e.target === this) closeDnForm(); };
+$("dnForm").onsubmit = function(e){
+  e.preventDefault();
+  var dp = $("dnDate").value.split("-"), f = {
+    no: $("dnNo").value.trim(), date: new Date(+dp[0], +dp[1]-1, +dp[2]), to: $("dnTo").value.trim(),
+    addr: $("dnAddr").value, tax: $("dnTax").value.trim(),
+    rate: $("dnRate").value, other: $("dnOther").value, otherD: $("dnOtherD").value.trim()
+  };
+  if(num2(f.rate) == null){ $("dnRate").focus(); return; }
+  var all = lsGet(DN_PARTY_KEY, {}); all[norm(v(dnRec,"supplier"))] = { addr:f.addr, tax:f.tax }; lsSet(DN_PARTY_KEY, all);
+  var m = /^(\d+)\s*\/\s*(\d{2}-\d{2})$/.exec(f.no);
+  if(m){ var last = lsGet(DN_LAST_KEY, {}); if(last.fy !== m[2] || +m[1] > (last.seq|0)) lsSet(DN_LAST_KEY, { fy:m[2], seq:+m[1] }); }
+  closeDnForm();
+  printDn(f);
+};
+
 /* ============================ CSV ============================ */
 function exportCsv(){
   var isClaim = current().kind === "claim";
   var defs = isClaim ? CLAIM_FIELDS : SHIPMENT_FIELDS;
   var rows = filtered();
+  defs = defs.filter(function(d){ return !d.noCsv; });
   var head = defs.map(function(d){ return d.lbl; });
   var out = [head];
   rows.forEach(function(r){
@@ -2142,6 +2393,7 @@ $("ov").onclick = function(e){ if(e.target === this) closePanel(); };
 $("drillClose").onclick = function(){ $("cardDrill").hidden = true; };
 $("trendPeriod").onchange = function(){ state.trendPeriod = this.value; renderOverview(); };
 document.addEventListener("keydown", function(e){
+  if(e.key === "Escape" && !$("dnDlg").hidden){ closeDnForm(); return; }
   if(e.key === "Escape" && !$("ov").hidden) closePanel();
   if(e.key === "Escape" && $("ov").hidden && !$("cardDrill").hidden) $("cardDrill").hidden = true;
   if(e.key === "/" && document.activeElement !== $("q") && $("ov").hidden){
