@@ -11,9 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: LME nickel (a failure here must not block the FX rate)
+      - name: "LME nickel (a failure here must not block the FX rate)"
         run: python3 scripts/fetch_nickel.py nickel.json || echo "nickel update failed, keeping previous nickel.json"
-      - name: USD/INR rate (independent: a failure here must not block nickel)
+      - name: "USD/INR rate (a failure here must not block nickel)"
         run: python3 scripts/fetch_fx.py fx.json || echo "fx update failed, keeping previous fx.json"
       - name: Commit if changed
         run: |
