@@ -323,24 +323,27 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 @media print{
-  @page{size:A4;margin:10mm 12mm}
+  @page{size:A4;margin:0}
   body.printing > *:not(#dnPrint){display:none !important}
   body.printing{background:#fff !important;overflow:visible !important}
   body.printing #dnPrint{display:block}
 }
-#dnPrint{color:#000;background:#fff;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.5}
+#dnPrint{color:#000;background:#fff;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.5;
+  padding:10mm 12mm;box-sizing:border-box;width:100%}
 #dnPrint .dn-logo{width:85mm;display:block;margin:6mm 0 14mm}
 #dnPrint .dn-top{display:flex;justify-content:space-between;align-items:flex-end;font-size:11.5px}
 #dnPrint .dn-to{font-size:10.5px;line-height:1.75;margin-top:6px}
 #dnPrint .dn-to b{font-size:10.5px}
 #dnPrint .dn-title{text-align:center;font:bold 13px "Times New Roman",serif;text-decoration:underline;margin:-4px 0 14px}
 #dnPrint .dn-debit{font:12.5px Cambria,"Times New Roman",serif;margin:0 0 6px 8px}
-#dnPrint table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:11px}
-#dnPrint th,#dnPrint td{border:1px solid #000;padding:3px 4px;vertical-align:top;text-align:left;word-wrap:break-word}
-#dnPrint th{font-weight:bold;text-align:center;font-size:10.5px;color:#000;background:none;
-  text-transform:none;letter-spacing:0;white-space:normal;position:static;padding:4px 3px}
-#dnPrint td{height:15mm}
-#dnPrint tr.dn-tot td{height:auto;font-weight:bold}
+#dnPrint .dn-grid{display:grid;grid-template-columns:14fr 15fr 16fr 11fr 12fr 14fr 8fr 10fr;
+  border-top:1px solid #000;border-left:1px solid #000;font-size:11px}
+#dnPrint .dn-c{border-right:1px solid #000;border-bottom:1px solid #000;padding:3px 4px;
+  min-height:15mm;overflow-wrap:break-word;text-align:left;break-inside:avoid}
+#dnPrint .dn-c:not(.dn-h):nth-child(8n+4),#dnPrint .dn-c:not(.dn-h):nth-child(8n+5),
+#dnPrint .dn-c:not(.dn-h):nth-child(8n+7),#dnPrint .dn-c:not(.dn-h):nth-child(8n+8){white-space:nowrap}
+#dnPrint .dn-h{min-height:0;font-weight:bold;font-size:10.5px;text-align:center;padding:4px 3px}
+#dnPrint .dn-t{min-height:0;font-weight:bold}
 #dnPrint .dn-words{font:bold 11.5px Cambria,"Times New Roman",serif;margin:18px 0 10px 8px}
 #dnPrint .dn-pay{font:11px "Times New Roman",serif;line-height:1.75;margin-left:8px}
 #dnPrint .dn-pay h4{margin:0 0 6px;font-size:11.5px;text-decoration:underline}
@@ -2254,23 +2257,18 @@ function renderDnNote(f){
   P.appendChild(el("div","dn-title","COMMISSION NOTE"));
   P.appendChild(el("div","dn-debit","We debit to you for commissions as under:"));
 
-  var t = el("table"), cg = [17,17,18,11,11,11,7,8];
-  var colg = el("colgroup"); cg.forEach(function(w){ var c = el("col"); c.style.width = w + "%"; colg.appendChild(c); }); t.appendChild(colg);
-  var hr = el("tr");
-  ["SALES CONTRACT NO.","CONSIGNEE / BUYER","MATERIAL","QUANTITY SHIPPED","Value","Invoice #","Comm rate","Comm Amount"]
-    .forEach(function(h){ hr.appendChild(el("th",null,h)); });
-  var th = el("thead"); th.appendChild(hr); t.appendChild(th);
-  var tb = el("tbody"), tq = 0, tv = 0, tc = 0;
-  function row(cells, cls){ var tr = el("tr", cls); cells.forEach(function(c){ tr.appendChild(el("td",null,c)); }); tb.appendChild(tr); }
+  var g = el("div","dn-grid"), tq = 0, tv = 0, tc = 0;
+  function cells(arr, cls){ arr.forEach(function(c){ g.appendChild(el("div","dn-c" + (cls ? " " + cls : ""), c)); }); }
+  cells(["SALES CONTRACT NO.","CONSIGNEE / BUYER","MATERIAL","QUANTITY SHIPPED","Value","Invoice #","Comm rate","Comm Amount"], "dn-h");
   lines.forEach(function(L){
     if(L.qty != null) tq += L.qty; if(L.val != null) tv += L.val; if(L.comm != null) tc += L.comm;
-    row([L.contract, L.buyer, L.material, L.qty != null ? qty(L.qty) + " MTS" : "", usd2(L.val),
-         L.invoice, rate != null ? "$" + rate + "/MT" : "", usd2(L.comm)]);
+    cells([L.contract, L.buyer, L.material, L.qty != null ? qty(L.qty) + " MTS" : "", usd2(L.val),
+           L.invoice, rate != null ? "$" + rate + "/MT" : "", usd2(L.comm)]);
   });
-  if(other){ tc += other; row(["ADD","OTHER CHARGES" + (f.otherD ? "-" + f.otherD.toUpperCase() : ""),"","","","","",usd2(other)]); }
-  row(["","","","","","","",""]);
-  row(["","","", tq ? qty(tq) + " MTS" : "", usd2(tv || null), "","", usd2(tc)], "dn-tot");
-  t.appendChild(tb); P.appendChild(t);
+  if(other){ tc += other; cells(["ADD","OTHER CHARGES" + (f.otherD ? "-" + f.otherD.toUpperCase() : ""),"","","","","",usd2(other)]); }
+  cells(["","","","","","","",""]);
+  cells(["","","", tq ? qty(tq) + " MTS" : "", usd2(tv || null), "","", usd2(tc)], "dn-t");
+  P.appendChild(g);
   P.appendChild(el("div","dn-words", usdWords(tc)));
 
   var pay = el("div","dn-pay"); pay.appendChild(el("h4",null,"Payment Instructions:"));
