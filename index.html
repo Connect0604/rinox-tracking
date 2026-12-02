@@ -540,6 +540,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <div><label for="dnOther">Other charges (USD)</label><input id="dnOther" inputmode="decimal" placeholder="optional"></div>
     </div>
     <label for="dnOtherD">Other charges description (e.g. PSIC)</label><input id="dnOtherD">
+    <p class="hint" id="dnHint2" hidden style="margin:12px 0 0">On iPhone: tap <b>Print / Save PDF</b>, then choose <b>Print</b> in the share sheet (or <b>Save to Files</b>).</p>
     <div class="acts"><button type="button" class="btn" id="dnCancel">Cancel</button>
       <button type="button" class="btn" id="dnPdf">Save PDF</button>
       <button type="submit" class="btn primary" id="dnPrintBtn">Print</button></div>
@@ -2519,7 +2520,11 @@ function savePdf(f){
 var DN_NO_PRINT = (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) &&
   (navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
-if(DN_NO_PRINT){ $("dnPrintBtn").hidden = true; $("dnPdf").classList.add("primary"); }
+if(DN_NO_PRINT){
+  /* iOS removes window.print() in Home Screen apps, but its share sheet has a Print action */
+  $("dnPrintBtn").hidden = true; $("dnPdf").classList.add("primary"); $("dnPdf").textContent = "Print / Save PDF";
+  $("dnHint2").hidden = false;
+}
 
 $("printDn").onclick = function(){ if(dnRec) openDnForm(dnRec); };
 $("dnCancel").onclick = closeDnForm;
