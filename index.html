@@ -92,6 +92,7 @@ body{
   display:inline-flex;align-items:center;gap:7px;text-decoration:none;white-space:nowrap;
   transition:background .12s ease,border-color .12s ease,transform .12s ease;
 }
+.btn[hidden]{display:none !important}
 .btn:hover{background:var(--surface-2);border-color:var(--line)}
 .btn:active{transform:scale(.97)}
 .btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
@@ -547,7 +548,8 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 <div class="dnbusy" id="dnBusy" hidden role="status" aria-live="polite">
   <div class="spin" aria-hidden="true"></div><div id="dnBusyTxt">Preparing your commission note…</div>
   <div id="dnBusyActs" hidden style="display:flex;gap:8px;margin-top:4px">
-    <button type="button" class="btn primary" id="dnAgain">Print again</button>
+    <button type="button" class="btn primary" id="dnBusyPdf">Save PDF instead</button>
+    <button type="button" class="btn" id="dnAgain">Print again</button>
     <button type="button" class="btn" id="dnBusyClose">Close</button>
   </div>
 </div>
@@ -2338,7 +2340,7 @@ function fitDnToPage(){
    Hidden in print by the print CSS. If the browser never opens the dialog
    (some phones ignore print() that is not straight from a tap), after a few
    seconds the overlay offers "Print again" instead of hanging. */
-var dnBusyTimer = null, dnAgainFn = null;
+var dnBusyTimer = null, dnAgainFn = null, dnLastF = null;
 function dnBusy(on, msg){
   clearTimeout(dnBusyTimer);
   if(msg) $("dnBusyTxt").textContent = msg;
@@ -2346,6 +2348,7 @@ function dnBusy(on, msg){
   $("dnBusy").hidden = !on;
 }
 function printDn(f){
+  dnLastF = f;
   var out = renderDnNote(f), old = document.title;
   fitDnToPage();
   /* the saved PDF is named like the existing files: Rinox_006-606.75 */
@@ -2364,7 +2367,7 @@ function printDn(f){
     dnBusy(true, "Opening print dialog — choose \u201cSave as PDF\u201d\u2026");
     window.print();
     dnBusyTimer = setTimeout(function(){
-      $("dnBusyTxt").textContent = "Print dialog didn\u2019t open? Tap Print again.";
+      $("dnBusyTxt").textContent = "Print dialog didn\u2019t open? Tap Print again, or save a PDF instead.";
       $("dnBusyActs").hidden = false;
     }, 2500);
   };
@@ -2373,6 +2376,10 @@ function printDn(f){
 }
 var dnCloseFn = null;
 $("dnAgain").onclick = function(){ if(dnAgainFn) dnAgainFn(); };
+$("dnBusyPdf").onclick = function(){
+  var f = dnLastF; if(dnCloseFn) dnCloseFn(); else dnBusy(false);
+  if(f) savePdf(f);
+};
 $("dnBusyClose").onclick = function(){ if(dnCloseFn) dnCloseFn(); else dnBusy(false); };
 
 /* ---------- PDF file (used where the browser cannot print) ----------
