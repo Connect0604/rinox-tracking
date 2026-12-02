@@ -21,6 +21,7 @@ from email.utils import parsedate_to_datetime
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "fx.json"
 LO, HI = 30, 200   # sanity band for INR per USD
+MAX_AGE_DAYS = 4   # skip a source whose newest rate is older than this (a long weekend + a holiday)
 FRANK = "https://api.frankfurter.dev"
 
 def candidates(frm, to):
@@ -80,6 +81,9 @@ def from_frankfurter(today):
         if not series:
             print("  skip %-36s no usable INR rates in reply" % label); continue
         days = sorted(series)
+        age = (today - date.fromisoformat(days[-1])).days
+        if age > MAX_AGE_DAYS:
+            print("  skip %-36s newest rate is %s, %d days old (limit %d)" % (label, days[-1], age, MAX_AGE_DAYS)); continue
         print("  USE  %-36s %d day(s), latest %s = %s" % (label, len(days), days[-1], series[days[-1]]))
         out = {"rate": series[days[-1]], "asOf": days[-1], "source": want}
         if len(days) > 1: out["prevRate"], out["prevAsOf"] = series[days[-2]], days[-2]
