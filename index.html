@@ -76,11 +76,10 @@ body{
   border-radius:2px;overflow:hidden}
 .topbar .fill{position:absolute;left:0;top:0;bottom:0;width:0%;opacity:1;
   background:linear-gradient(90deg,var(--brand),var(--brand-2));border-radius:2px}
-.mark{width:38px;height:38px;border-radius:11px;color:#fff;
-  background:linear-gradient(155deg,var(--brand) 0%,var(--brand-2) 100%);
-  box-shadow:0 1px 1px rgba(0,0,0,.08), 0 6px 14px -6px var(--brand-soft), var(--inset-hi);
-  display:grid;place-items:center;font-weight:700;font-size:19px;flex:none;
-  font-family:"Segoe UI",system-ui,sans-serif;letter-spacing:-.02em}
+.logo{height:40px;width:auto;border-radius:7px;flex:none;display:block;
+  box-shadow:0 1px 1px rgba(0,0,0,.08), 0 6px 14px -8px rgba(0,0,0,.35)}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
+  clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .brand h1{margin:0;font-size:20.5px;font-weight:680;letter-spacing:-.02em;
   display:flex;align-items:baseline;gap:5px}
 .brand h1 .in{color:var(--brand-ink);font-weight:680}
@@ -330,6 +329,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   .tile.hero{grid-column:1/-1}
 }
 @media (max-width:760px){
+  .logo{height:34px}
   .wrap{padding:14px 13px 60px}
   .stats{grid-template-columns:1fr}
   .tablewrap{overflow-x:visible;background:transparent;border:0;box-shadow:none}
@@ -386,10 +386,10 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
   <header class="top">
     <div class="topbar" aria-hidden="true"><div class="fill" id="topbarFill"></div></div>
-    <div class="mark">R</div>
+    <img class="logo" src="assets/rinox-logo.jpg" alt="" width="150" height="40">
     <div class="brand">
-      <h1>Rinox<span class="in">India</span></h1>
-      <p>Connecting Markets, Creating Value. · Shipment &amp; payment tracker</p>
+      <h1 class="sr">Rinox India</h1>
+      <p>Shipment &amp; payment tracker</p>
     </div>
     <div class="sp"></div>
     <div class="fx" id="fxBadge" hidden></div>
