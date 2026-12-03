@@ -70,8 +70,26 @@ body{
 .wrap{max-width:1500px;margin:0 auto;padding:20px 20px 72px}
 
 /* ---------- top bar ---------- */
-.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
-  margin-bottom:23px;padding-bottom:19px;position:relative}
+/* Header layout. Phone: logo + gear/refresh, then the two rate cards, then
+   status / year / open-sheet. Wide screens: one row of controls, rate strip below. */
+.top{display:grid;align-items:center;gap:12px 8px;margin-bottom:23px;padding-bottom:19px;position:relative;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  grid-template-areas:"brand gear refresh" "rates rates rates" "sync year sheet"}
+.hbrand{grid-area:brand;display:flex;align-items:center;gap:12px;min-width:0}
+.rates{grid-area:rates;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.rates:not(:has(.rt:not([hidden]))){display:none}
+.top .sync{grid-area:sync}
+.top #fYear{grid-area:year}
+.top #settingsBtn{grid-area:gear}
+.top #refresh{grid-area:refresh}
+.top #sheetLink{grid-area:sheet;justify-self:end}
+@media (min-width:900px){
+  .top{grid-template-columns:minmax(0,1fr) auto auto auto auto auto;gap:14px 10px;
+    grid-template-areas:"brand sync year gear refresh sheet" "rates rates rates rates rates rates"}
+  .top #sheetLink{justify-self:auto}
+  .rates{display:flex;flex-wrap:wrap;gap:10px}
+  .rt{min-width:200px}
+}
 .topbar{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--grid);
   border-radius:2px;overflow:hidden}
 .topbar .fill{position:absolute;left:0;top:0;bottom:0;width:0%;opacity:1;
@@ -83,8 +101,7 @@ body{
 .brand h1{margin:0;font-size:20.5px;font-weight:680;letter-spacing:-.02em;
   display:flex;align-items:baseline;gap:5px}
 .brand h1 .in{color:var(--brand-ink);font-weight:680}
-.brand p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
-.top .sp{flex:1 1 auto}
+.brand p{margin:0;font-size:12.5px;color:var(--muted)}
 .btn{
   appearance:none;border:1px solid var(--border);background:var(--surface);color:var(--ink);
   font:inherit;font-size:13px;font-weight:500;padding:7px 13px;border-radius:9px;cursor:pointer;
@@ -115,12 +132,17 @@ body{
 .btn.primary{background:var(--accent);border-color:transparent;color:#fff}
 .btn.primary:hover{filter:brightness(1.07)}
 .sync{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
-.fx{font-size:12px;color:var(--muted);white-space:nowrap;padding-right:2px;
-  border-right:1px solid var(--grid)}
-.fx + .fx{margin-left:0}
-.fx .up{color:var(--good-ink);font-weight:600}
-.fx .dn{color:var(--critical-ink);font-weight:600}
-.fx b{color:var(--ink-2);font-weight:600;font-variant-numeric:tabular-nums}
+.rt{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 12px;
+  min-width:0;display:flex;flex-direction:column;gap:1px}
+.rt[hidden]{display:none}
+.rt .l{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.rt .v{font-size:17px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.25}
+.rt .v.mute{font-size:13.5px;font-weight:500;color:var(--muted)}
+.rt .c{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.rt .c.up{color:var(--good-ink)}
+.rt .c.dn{color:var(--critical-ink)}
+.rt .c.fl{color:var(--muted)}
+.rt .d{font-size:11px;color:var(--muted)}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--good);flex:none}
 .dot.busy{background:var(--warn);animation:pulse 1s ease-in-out infinite}
 .dot.bad{background:var(--critical)}
@@ -330,6 +352,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 }
 @media (max-width:760px){
   .logo{height:34px}
+  .hbrand .brand{display:none}
   .wrap{padding:14px 13px 60px}
   .stats{grid-template-columns:1fr}
   .tablewrap{overflow-x:visible;background:transparent;border:0;box-shadow:none}
@@ -386,14 +409,17 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
   <header class="top">
     <div class="topbar" aria-hidden="true"><div class="fill" id="topbarFill"></div></div>
-    <img class="logo" src="assets/rinox-logo.jpg" alt="" width="150" height="40">
-    <div class="brand">
-      <h1 class="sr">Rinox India</h1>
-      <p>Shipment &amp; payment tracker</p>
+    <div class="hbrand">
+      <img class="logo" src="assets/rinox-logo.jpg" alt="" width="150" height="40">
+      <div class="brand">
+        <h1 class="sr">Rinox India</h1>
+        <p>Shipment &amp; payment tracker</p>
+      </div>
     </div>
-    <div class="sp"></div>
-    <div class="fx" id="fxBadge" hidden></div>
-    <div class="fx" id="niBadge" hidden title="LME Nickel Cash (Official Settlement), USD per tonne"></div>
+    <div class="rates">
+      <div class="rt" id="fxBadge" hidden></div>
+      <div class="rt" id="niBadge" hidden title="LME Nickel Cash (Official Settlement), USD per tonne"></div>
+    </div>
     <div class="sync"><span class="dot busy" id="dot"></span><span id="syncTxt">Loading…</span></div>
     <select id="fYear" aria-label="Filter by year" hidden></select>
     <button class="btn icon" id="settingsBtn" aria-label="Settings" title="Settings">
@@ -832,6 +858,15 @@ function fxView(){ return settings.fx === "official" ? "official" : "market"; }
               a different kind of rate under the "official" label.
    fxSeq stops a slow reply for the old view overwriting the new one. */
 var fxSeq = 0;
+/* one rate card: small label, big value, coloured change, small date */
+function setTile(id, o){
+  var t = $(id); t.innerHTML = ""; t.title = o.title || "";
+  t.appendChild(el("div", "l", o.label));
+  t.appendChild(el("div", "v" + (o.muted ? " mute" : ""), o.value));
+  if(o.change){ var c = el("div", "c " + o.change.cls, o.change.text); c.title = o.change.title || ""; t.appendChild(c); }
+  if(o.date) t.appendChild(el("div", "d", o.date));
+  t.hidden = false;
+}
 function fetchFx(){
   var tok = ++fxSeq;
   if(fxView() === "official") fetchFxOfficial(tok); else fetchFxMarket(tok);
@@ -860,9 +895,8 @@ function fetchFxOfficial(tok){
     })
     .catch(function(){
       if(tok !== fxSeq) return;
-      var badge = $("fxBadge"); badge.innerHTML = "";
-      badge.appendChild(document.createTextNode("Official rate unavailable"));
-      badge.title = "The official reference rate could not be loaded. Switch to Market rate in Settings."; badge.hidden = false;
+      setTile("fxBadge", { label:"USD \u2192 INR \u00b7 Official", value:"Unavailable", muted:1,
+        title:"The official reference rate could not be loaded. Switch to Market rate in Settings." });
     });
 }
 function fetchFxDirect(tok){
@@ -888,22 +922,23 @@ function fetchFxDirect(tok){
    Up = the dollar buys more rupees (rupee weaker). Shown to 2 dp; changes
    smaller than half a paisa read as unchanged. */
 function showFx(rate, asOf, hist, source){
-  var badge = $("fxBadge");
-  badge.innerHTML = "";
-  badge.title = source ? (source === "FBIL" ? "FBIL reference rate (RBI), USD/INR" : source + " reference rate, USD/INR") : "Market rate, USD/INR";
-  badge.appendChild(document.createTextNode(asOf + " · " + (source ? FX_SRC[source] + " · " : "") + "$1 = "));
-  badge.appendChild(el("b", null, "₹" + rate.toLocaleString("en-IN",{maximumFractionDigits:2})));
+  var o = {
+    label: "USD \u2192 INR" + (source ? " \u00b7 " + FX_SRC[source] : ""),
+    value: "\u20b9" + rate.toLocaleString("en-IN",{maximumFractionDigits:2}),
+    date: asOf,
+    title: source ? (source === "FBIL" ? "FBIL reference rate (RBI), USD/INR" : source + " reference rate, USD/INR") : "Market rate, USD/INR"
+  };
   if(hist && hist.prevRate > 0){
     var diff = Math.round((rate - hist.prevRate) * 100) / 100, pct = diff / hist.prevRate * 100;
-    var tail = diff === 0 ? "▬ unch." :
-      (diff > 0 ? "▲ +" : "▼ −") + Math.abs(diff).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}) +
-      " (" + Math.abs(pct).toFixed(2) + "%)";
-    var chg = el("span", diff > 0 ? "up" : diff < 0 ? "dn" : null, tail);
-    chg.title = "vs " + fmtDate(new Date(hist.prevAsOf + "T00:00:00")) + ": ₹" + hist.prevRate.toLocaleString("en-IN",{maximumFractionDigits:2});
-    badge.appendChild(document.createTextNode(" "));
-    badge.appendChild(chg);
+    o.change = {
+      cls: diff > 0 ? "up" : diff < 0 ? "dn" : "fl",
+      text: diff === 0 ? "\u25ac unch." : (diff > 0 ? "\u25b2 +" : "\u25bc \u2212") +
+        Math.abs(diff).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}) +
+        " (" + Math.abs(pct).toFixed(2) + "%)",
+      title: "vs " + fmtDate(new Date(hist.prevAsOf + "T00:00:00")) + ": \u20b9" + hist.prevRate.toLocaleString("en-IN",{maximumFractionDigits:2})
+    };
   }
-  badge.hidden = false;
+  setTile("fxBadge", o);
 }
 
 /* ============================ LME nickel cash ============================
@@ -918,21 +953,18 @@ function fetchNickel(){
     .then(function(d){
       var when = new Date(d.asOf + "T00:00:00");
       if(typeof d.price !== "number" || isNaN(when) || daysBetween(when, new Date()) > 7) throw new Error("stale");
-      badge.innerHTML = "";
-      badge.appendChild(document.createTextNode("LME Ni cash " + fmtDate(when) + " · "));
-      badge.appendChild(el("b", null, "$" + d.price.toLocaleString("en-US",{maximumFractionDigits:0}) + "/MT"));
+      var o = { label:"LME Nickel \u00b7 cash", value:"$" + d.price.toLocaleString("en-US",{maximumFractionDigits:0}) + "/MT",
+        date:fmtDate(when), title:"LME Nickel Cash (Official Settlement), USD per tonne" };
       if(typeof d.prevPrice === "number" && d.prevPrice > 0){
         var diff = d.price - d.prevPrice, pct = diff / d.prevPrice * 100;
-        var tail = diff === 0 ? "▬ unch." :
-          (diff > 0 ? "▲ +" : "▼ −") + Math.abs(diff).toLocaleString("en-US",{maximumFractionDigits:0}) +
-          " (" + Math.abs(pct).toFixed(1) + "%)";
-        var chg = el("span", diff > 0 ? "up" : diff < 0 ? "dn" : null, tail);
-        chg.title = "vs " + fmtDate(new Date(d.prevAsOf + "T00:00:00")) + ": $" +
-          d.prevPrice.toLocaleString("en-US",{maximumFractionDigits:0});
-        badge.appendChild(document.createTextNode(" "));
-        badge.appendChild(chg);
+        o.change = {
+          cls: diff > 0 ? "up" : diff < 0 ? "dn" : "fl",
+          text: diff === 0 ? "\u25ac unch." : (diff > 0 ? "\u25b2 +" : "\u25bc \u2212") +
+            Math.abs(diff).toLocaleString("en-US",{maximumFractionDigits:0}) + " (" + Math.abs(pct).toFixed(1) + "%)",
+          title: "vs " + fmtDate(new Date(d.prevAsOf + "T00:00:00")) + ": $" + d.prevPrice.toLocaleString("en-US",{maximumFractionDigits:0})
+        };
       }
-      badge.hidden = false;
+      setTile("niBadge", o);
     })
     .catch(function(){ badge.hidden = true; });
 }
