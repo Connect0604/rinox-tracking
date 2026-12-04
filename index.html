@@ -520,6 +520,31 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dnbox .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .dnbox .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 #dnPrint{display:none}
+/* ---- loader, taken from the Rinox logo: thin geometric O ring (red to grey), RINOX in red, INDIA in grey ---- */
+.ldr{display:flex;flex-direction:column;align-items:center;gap:14px;padding:44px 16px 28px;text-align:center}
+.ldr-w{position:relative;width:58px;height:58px}
+.ldr-w::before{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid var(--grid)}
+.ldr-o{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg, rgba(229,56,45,0) 0%, #9a9a9a 52%, #e5382d 100%);-webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));mask:radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));animation:ldrspin 1.1s cubic-bezier(.5,.1,.5,.9) infinite}
+.ldr-wm{font-weight:300;font-size:14px;letter-spacing:.32em;text-transform:uppercase;margin:4px 0 0 .32em;white-space:nowrap}
+.ldr-wm span{display:inline-block;animation:ldrl 1.5s ease-in-out infinite}
+.ldr-wm .r{color:#e5382d}.ldr-wm .g{color:var(--muted)}
+.ldr-tag{font-size:12.5px;color:var(--muted);margin:0}
+.ldr-sk{width:100%;max-width:880px;margin-top:22px;display:grid;gap:10px}
+.ldr-sk .row4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.sk{border-radius:12px;background:linear-gradient(90deg, var(--grid) 25%, color-mix(in srgb, var(--grid) 45%, var(--surface)) 50%, var(--grid) 75%);background-size:220% 100%;animation:skm 1.4s ease-in-out infinite}
+@keyframes ldrspin{to{transform:rotate(360deg)}}
+@keyframes ldrl{0%,100%{opacity:.3}50%{opacity:1}}
+@keyframes skm{0%{background-position:120% 0}100%{background-position:-120% 0}}
+@media (max-width:760px){.ldr-sk .row4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){.ldr-o{animation:ldrspin 3s linear infinite!important}.ldr-wm span{animation:none!important;opacity:1}}
+body.first-load #overviewWrap,body.first-load #toolsWrap,body.first-load #tableWrapEl,body.first-load #bizWrap{display:none!important}
+body:not(.first-load) #appLoader{display:none}
+#bizWrap.loading>:not(#bizLoader){display:none!important}
+.btn.busy{pointer-events:none;opacity:.75}
+.btn.busy::before{content:"";display:inline-block;width:11px;height:11px;margin-right:7px;vertical-align:-1px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:ldrspin .8s linear infinite}
+.rt.ld{min-height:44px;display:flex;flex-direction:column;gap:6px;justify-content:center}
+.rt.ld .sk{height:9px;border-radius:5px}
+.dnbusy .spin{width:44px;height:44px;border:0 !important;background:conic-gradient(from 0deg, rgba(229,56,45,0), #bbb 52%, #e5382d);-webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));mask:radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));animation:ldrspin 1s linear infinite !important}
 .dnbusy{position:fixed;inset:0;z-index:90;background:rgba(11,11,11,.55);display:flex;
   flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;
   font-size:14px;text-align:center;padding:24px}
@@ -598,7 +623,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 #dnPrint .dn-foot .dn-ct{font-weight:normal;display:flex;gap:26px;margin-top:8px;margin-left:8mm;color:#000}
 </style>
 </head>
-<body>
+<body class="first-load">
 <div class="wrap">
 
   <header class="top">
@@ -624,9 +649,12 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <button class="btn primary" id="loginBtn" type="button" hidden>Login</button>
   </header>
 
+  <div id="appLoader" role="status" aria-live="polite"></div>
+
   <nav class="tabs" id="tabs" role="tablist"></nav>
 
   <section id="bizWrap" data-feat="tab.business" hidden>
+    <div id="bizLoader" role="status" aria-live="polite" hidden></div>
     <div class="bz-head">
       <div><h2 class="bz-title">Business</h2><p class="bz-sub" id="bizSub"></p></div>
       <div class="bz-act">
@@ -1145,7 +1173,7 @@ function fxView(){ return settings.fx === "official" ? "official" : "market"; }
 var fxSeq = 0;
 /* one rate card: small label, big value, coloured change, small date */
 function setTile(id, o){
-  var t = $(id); t.innerHTML = ""; t.title = o.title || "";
+  var t = $(id); t.innerHTML = ""; t.title = o.title || ""; t.classList.remove("ld"); t.removeAttribute("aria-busy");
   t.appendChild(el("div", "l", o.label));
   t.appendChild(el("div", "v" + (o.muted ? " mute" : ""), o.value));
   if(o.change){ var c = el("div", "c " + o.change.cls, o.change.text); c.title = o.change.title || ""; t.appendChild(c); }
@@ -1153,7 +1181,7 @@ function setTile(id, o){
   t.hidden = false;
 }
 function fetchFx(){
-  var tok = ++fxSeq;
+  var tok = ++fxSeq; if(feat("market.fx")) tileLoading("fxBadge");
   if(fxView() === "official") fetchFxOfficial(tok); else fetchFxMarket(tok);
 }
 function fetchFxMarket(tok){
@@ -1201,7 +1229,7 @@ function fetchFxDirect(tok){
         { rate:d.rates.INR, asOf:asOf, fetchedOn:new Date().toDateString() })); }catch(e){}
       if(tok === fxSeq) showFx(d.rates.INR, asOf);
     })
-    .catch(function(){ if(tok === fxSeq) badge.hidden = true; });
+    .catch(function(){ if(tok === fxSeq){ badge.hidden = true; badge.innerHTML = ""; badge.classList.remove("ld"); } });
 }
 /* hist (optional): { prevRate, prevAsOf } -> adds the day-on-day change.
    Up = the dollar buys more rupees (rupee weaker). Shown to 2 dp; changes
@@ -1232,7 +1260,7 @@ function showFx(rate, asOf, hist, source){
    with its own date, and hide the badge if it is missing or older than a
    week rather than show a stale price as current. */
 function fetchNickel(){
-  var badge = $("niBadge");
+  var badge = $("niBadge"); if(feat("market.nickel")) tileLoading("niBadge");
   fetch("nickel.json", {cache:"no-cache"})
     .then(function(r){ if(!r.ok) throw new Error("http"); return r.json(); })
     .then(function(d){
@@ -1251,7 +1279,7 @@ function fetchNickel(){
       }
       setTile("niBadge", o);
     })
-    .catch(function(){ badge.hidden = true; });
+    .catch(function(){ badge.hidden = true; badge.innerHTML = ""; badge.classList.remove("ld"); });
 }
 
 /* ============================ parsing ============================ */
@@ -1423,6 +1451,31 @@ function renderYear(){
   sel.value = state.year;
 }
 
+/* ============================ loader ============================ */
+/* Built from the Rinox logo: a thin geometric O ring that sweeps red to grey, the wordmark lighting up letter by letter. */
+function loaderEl(label, skeleton){
+  var d = el("div","ldr"), w = el("div","ldr-w"); w.appendChild(el("div","ldr-o")); d.appendChild(w);
+  var wm = el("div","ldr-wm"); wm.setAttribute("aria-hidden","true");
+  "RINOX".split("").forEach(function(ch, i){ var sp = el("span","r",ch); sp.style.animationDelay = (i * .12) + "s"; wm.appendChild(sp); });
+  wm.appendChild(document.createTextNode(" "));
+  "INDIA".split("").forEach(function(ch, i){ var sp = el("span","g",ch); sp.style.animationDelay = ((i + 5) * .12) + "s"; wm.appendChild(sp); });
+  d.appendChild(wm); d.appendChild(el("p","ldr-tag", label));
+  if(skeleton){
+    var k = el("div","ldr-sk"), r = el("div","row4"); for(var i = 0; i < 4; i++){ var c = el("div","sk"); c.style.height = "86px"; r.appendChild(c); }
+    k.appendChild(r); var big = el("div","sk"); big.style.height = "170px"; k.appendChild(big); d.appendChild(k);
+  }
+  return d;
+}
+function showLoader(host, label, skeleton){ host.innerHTML = ""; host.appendChild(loaderEl(label, skeleton)); }
+function endFirstLoad(){ document.body.classList.remove("first-load"); $("appLoader").innerHTML = ""; }
+/* placeholder shimmer for a rate tile that has not loaded yet */
+function tileLoading(id){
+  var t = $(id); if(!t || !t.hidden || t.firstChild) return;
+  t.className = "rt ld"; var a = el("div","sk"), b = el("div","sk"); a.style.width = "70%"; b.style.width = "45%";
+  t.appendChild(a); t.appendChild(b); t.hidden = false; t.setAttribute("aria-busy","true");
+}
+function tileLoaded(id){ var t = $(id); t.classList.remove("ld"); t.removeAttribute("aria-busy"); }
+
 /* ============================ loading ============================ */
 /* Sync progress bar — same track YouTube/GitHub use: trailing increments
    that creep toward ~90% while the fetch is in flight (true progress of
@@ -1464,6 +1517,8 @@ function topbarDone(){
 function load(){
   $("dot").className = "dot busy";
   $("syncTxt").textContent = "Syncing…";
+  $("refresh").classList.add("busy");
+  if(document.body.classList.contains("first-load")) showLoader($("appLoader"), "Connecting markets, creating value\u2026", true);
   topbarStart();
   var liveTable = null;
   var liveJob = null;
@@ -1511,6 +1566,7 @@ function load(){
     $("footSync").textContent = state.synced ? "Last read from the sheet at " +
       state.synced.toLocaleString("en-GB") : "";
     topbarDone();
+    $("refresh").classList.remove("busy"); endFirstLoad();
     renderAll();
   });
 }
@@ -3461,8 +3517,11 @@ function bizRender(){
   th.innerHTML = ""; tb.innerHTML = "";
   document.querySelectorAll("#bizWrap .bz-view").forEach(function(v){ v.hidden = true; });
   if(!feat("tab.business")) return;
+  $("bizLoader").hidden = true; $("bizWrap").classList.remove("loading");
   var shell = function(msg){ var v = document.querySelector('#bizWrap .bz-view[data-v="deals"]'); v.hidden = false; cnt.textContent = ""; var r = el("tr"), d = el("td","empty",msg); d.colSpan = 1; r.appendChild(d); tb.appendChild(r); $("bizSeg").innerHTML = ""; };
-  if(biz.rows == null){ shell("Loading…"); bizLoad(); return; }
+  if(biz.rows == null){
+    shell("Loading…"); document.querySelector('#bizWrap .bz-view[data-v="deals"]').hidden = true;
+    var L = $("bizLoader"); showLoader(L, "Reading your commission ledger\u2026", true); L.hidden = false; $("bizWrap").classList.add("loading"); bizLoad(); return; }
   if(biz.err){ shell("Could not load this sheet — " + biz.err); return; }
   /* year selector */
   var fy = $("bizFy"); fy.innerHTML = "";
