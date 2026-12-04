@@ -117,6 +117,15 @@ body{
 .cumbar[hidden]{display:none}
 .cumbar .sp{flex:1 1 auto}
 @media (max-width:760px){ td.selc{display:flex;justify-content:flex-end;padding-bottom:0} th.selc{display:none} }
+.authov{position:fixed;inset:0;z-index:300;background:var(--bg,#f7f7f5);display:flex;align-items:center;justify-content:center;padding:16px}
+.authov[hidden]{display:none}
+.authbox{width:min(360px,100%);background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px 22px;
+  box-shadow:0 10px 40px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:10px}
+.authbox img{height:40px;width:auto;align-self:flex-start;border-radius:6px}
+.authbox h3{margin:6px 0 0;font-size:17px}
+.authbox label{font-size:12px;color:var(--muted);font-weight:600;display:flex;flex-direction:column;gap:4px}
+.authbox input{font:inherit;font-size:15px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink)}
+.authbox .err{color:var(--critical-ink);font-size:12.5px;min-height:1.2em}
 .btn.icon{padding:7px 9px}
 .btn.icon svg{display:block}
 .setov{position:fixed;inset:0;background:rgba(11,11,11,.5);display:flex;align-items:center;
@@ -604,6 +613,16 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <button type="submit" class="btn primary" id="dnPrintBtn">Print</button></div>
   </form>
 </div>
+<div class="authov" id="authOv" hidden>
+  <form class="authbox" id="authForm" autocomplete="on">
+    <img src="assets/rinox-logo.jpg" alt="Rinox India">
+    <h3>Sign in</h3>
+    <label>Username<input id="authUser" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+    <label>Password<input id="authPass" name="password" type="password" autocomplete="current-password" required></label>
+    <div class="err" id="authErr" role="alert"></div>
+    <button class="btn primary" type="submit" id="authGo">Sign in</button>
+  </form>
+</div>
 <div class="setov" id="setDlg" hidden role="dialog" aria-modal="true" aria-labelledby="setT">
   <div class="setbox">
     <h3 id="setT">Settings</h3>
@@ -616,7 +635,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <h4>Commission notes</h4>
     <label class="opt"><input type="checkbox" id="setCum">
       <div><b>Allow cumulative print</b><span>On the Completed tab, tick several shipments of the same supplier and print them together as one commission note with a grand total.</span></div></label>
-    <div class="acts"><button type="button" class="btn primary" id="setClose">Done</button></div>
+    <div class="acts"><button type="button" class="btn" id="signOut" hidden>Sign out</button><button type="button" class="btn primary" id="setClose">Done</button></div>
   </div>
 </div>
 <div class="dnbusy" id="dnBusy" hidden role="status" aria-live="polite">
@@ -2845,11 +2864,57 @@ if(window.matchMedia){
   });
 }
 
-load();
-setInterval(load, AUTO_REFRESH_MS);
-fetchFx();
-fetchNickel();
-setInterval(fetchNickel, 6*3600*1000);
+/* ============================ sign-in ============================
+   Basic access screen. Users live in AUTH_USERS below as salted SHA-256 hashes
+   (never the password itself): make a line with  python3 scripts/make_user.py <user> <password>.
+   An empty list turns the screen off. NOTE: this only gates the app on this
+   page; the Google Sheet itself is still readable by anyone who has its link. */
+var AUTH_SALT = "rinox-india-v1";
+var AUTH_USERS = [
+];
+var AUTH_KEY = "rinox_auth_v1", AUTH_DAYS = 30;
+function sha256(t){
+  if(!(window.crypto && crypto.subtle)) return Promise.reject(new Error("Sign-in needs a secure (https) connection"));
+  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)).then(function(b){
+    return Array.prototype.map.call(new Uint8Array(b), function(x){ return ("0"+x.toString(16)).slice(-2); }).join("");
+  });
+}
+function authSession(){
+  try{
+    var a = JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
+    if(a && a.exp > Date.now() && AUTH_USERS.some(function(x){ return x.u === a.u && x.h === a.h; })) return a;
+  }catch(e){}
+  return null;
+}
+var started = false;
+function startApp(){
+  if(started) return; started = true;
+  load();
+  setInterval(load, AUTO_REFRESH_MS);
+  fetchFx();
+  fetchNickel();
+  setInterval(fetchNickel, 6*3600*1000);
+}
+var authFails = 0;
+$("authForm").onsubmit = function(e){
+  e.preventDefault();
+  var u = $("authUser").value.trim().toLowerCase(), pw = $("authPass").value, err = $("authErr"), go = $("authGo");
+  err.textContent = ""; go.disabled = true;
+  sha256(AUTH_SALT + ":" + u + ":" + pw).then(function(h){
+    if(AUTH_USERS.some(function(x){ return x.u === u && x.h === h; })){
+      try{ localStorage.setItem(AUTH_KEY, JSON.stringify({ u:u, h:h, exp:Date.now() + AUTH_DAYS*86400000 })); }catch(x){}
+      $("authPass").value = ""; $("authOv").hidden = true; $("signOut").hidden = false; startApp();
+    } else {
+      authFails++; err.textContent = "Wrong username or password.";
+      setTimeout(function(){ go.disabled = false; }, Math.min(5000, authFails * 800));
+      return;
+    }
+    go.disabled = false;
+  }).catch(function(x){ err.textContent = x.message; go.disabled = false; });
+};
+$("signOut").onclick = function(){ try{ localStorage.removeItem(AUTH_KEY); }catch(e){} location.reload(); };
+if(!AUTH_USERS.length || authSession()){ $("signOut").hidden = !AUTH_USERS.length; startApp(); }
+else { $("authOv").hidden = false; $("authUser").focus(); }
 
 /* PWA shell — registered last and best-effort: a failure here (e.g. running
    from file://, where service workers are unsupported) never blocks the app. */
