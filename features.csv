@@ -9,11 +9,11 @@ Dashboard & analytics,overview.mix,Material and origin mix charts,free,
 Dashboard & analytics,overview.operations,Operations summary,free,
 Dashboard & analytics,overview.followup,Needs follow-up list,free,
 Dashboard & analytics,overview.drilldown,Chart drill-down list,free,
-Business data,tab.business,Business tab (second Google Sheet),login,Read from its own sheet only after login
 Shipment & claim tracking,tab.live,Live tab,free,
 Shipment & claim tracking,tab.completed,Completed tab,free,
 Shipment & claim tracking,tab.claims,Claims tab,free,
 Shipment & claim tracking,tab.cancelled,Cancelled tab,free,
+Business data,tab.business,Business tab (second Google Sheet),login,Read from its own sheet only after login
 Shipment & claim tracking,tracking.detail_panel,Detail panel (row click) with lot lines,free,
 Search & filters,filter.search,Search box,free,
 Search & filters,filter.dropdowns,"Supplier, buyer and origin filters",free,

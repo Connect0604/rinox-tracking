@@ -682,13 +682,13 @@ var AUTO_REFRESH_MS = 5 * 60 * 1000;
 
 var TABS = [
   { key:"overview",  sheet:null,                       label:"Overview",  kind:"overview" },
-  { key:"business",  sheet:null,                       label:"Business",  kind:"business" },
   { key:"live",      sheet:"LIVE",                     label:"Live",      kind:"shipment" },
   { key:"completed", sheet:"COMPLETED",                label:"Completed", kind:"shipment" },
   { key:"claims",    sheet:"CLAIMS Dong-A , SHINSUNG", label:"Claims",    kind:"claim"    },
   /* Several spellings are tried: gviz quietly serves the FIRST tab (LIVE) when
      a name doesn't match, so each reply is checked against LIVE (see load()). */
-  { key:"cancelled", sheet:["CANCELLED","Cancelled","cancelled","CANCELED","Canceled","canceled","CANCELLED ","Cancelled ","CANCEL","Cancel"], label:"Cancelled", kind:"shipment" }
+  { key:"cancelled", sheet:["CANCELLED","Cancelled","cancelled","CANCELED","Canceled","canceled","CANCELLED ","Cancelled ","CANCEL","Cancel"], label:"Cancelled", kind:"shipment" },
+  { key:"business",  sheet:null,                       label:"Business",  kind:"business" }
 ];
 
 /* Canonical fields, matched against the sheet's own header labels so inserting
