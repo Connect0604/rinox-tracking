@@ -121,6 +121,11 @@ body{
 /* anything marked class="admin-only" is visible only after an admin signs in */
 body:not(.admin) .admin-only{display:none !important}
 .feat-off{display:none !important}
+.bizstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 14px}
+.bizcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:8px}
+.bizcards .chart{margin-bottom:0}
+.bizstats .tile .val{font-size:22px}
+#bizFy{max-width:150px}
 #bizTbl tbody tr{cursor:default}
 #bizTbl tbody tr:hover{background:transparent}
 #bizWrap .empty{padding:28px 12px;text-align:center;color:var(--muted)}
@@ -458,10 +463,17 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
   <section id="bizWrap" data-feat="tab.business" hidden>
     <div class="tools">
-      <input type="search" id="bizQ" placeholder="Search this sheet…" aria-label="Search business data">
+      <select id="bizFy" aria-label="Financial year"></select>
+      <input type="search" id="bizQ" placeholder="Search supplier, buyer, status…" aria-label="Search business data">
       <div class="sp"></div>
       <span class="count" id="bizCount"></span>
     </div>
+    <div class="bizstats" id="bizStats"></div>
+    <div class="bizcards">
+      <section class="card chart"><h2>Commission by supplier</h2><p class="cap" id="bizSupCap"></p><div class="bars" id="bizSup"></div></section>
+      <section class="card chart"><h2>Commission by month</h2><p class="cap" id="bizMonCap"></p><div class="bars" id="bizMon"></div></section>
+    </div>
+    <p class="qnote" id="bizNote"></p>
     <div class="tablewrap"><table id="bizTbl"><thead id="bizHead"></thead><tbody id="bizBody"></tbody></table></div>
   </section>
 
@@ -2831,80 +2843,158 @@ function exportCsv(){
 }
 
 /* ============================ Business tab ============================
-   A second Google Sheet, shown only while signed in (feature tab.business in
-   features.csv). The sheet is never requested for a logged-out visitor.
-   Columns are taken from the sheet itself, so no field list is needed. */
+   Rinox's own commission ledger (a second Google Sheet). Shown only while
+   signed in (feature tab.business in features.csv); the sheet is never
+   requested for a logged-out visitor. The sheet is a hand-kept ledger, so
+   columns are read by position (below) and rows by content: a transaction has
+   a supplier and an amount; a row with amounts but no supplier is a totals row
+   and starts the next financial-year block. Nothing is read from the sheet's
+   own total cells; every figure on screen is added up from the transaction rows. */
 var BIZ_SHEET_ID = "1j2IOkMbAuTQjMmbwgRBM4bL7Ci6wTCykVpCfyjBhJZI", BIZ_GID = 0;
-var biz = { cols:null, rows:null, err:null, busy:false, q:"", sort:null };
+var BC = { month:0, no:1, sup:2, buy:3, qty:4, rate:5, usd:6, fx:7, inr:8, log:9, stat:10, net:11, rUsd:14, rDate:15, rInr:16 };
+var biz = { rows:null, blocks:null, err:null, busy:false, q:"", fy:"", sort:null };
+var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function bn(c){                          /* a cell as a number, or null */
+  if(!c || c.v == null) return null;
+  if(typeof c.v === "number") return c.v;
+  var t = String(c.v).replace(/[,\s]/g, ""); if(!/^-?\d*\.?\d+$/.test(t)) return null;
+  return parseFloat(t);
+}
+function bt(c){ return c && c.v != null ? clean(c.f != null ? c.f : c.v) : ""; }
+function bizMonth(r){                    /* "Apr-26" from the Month column, else from the invoice-raised date */
+  var m = /([A-Za-z]{3})\w*[-\s]*(\d{2,4})/.exec(r.month);
+  if(m){ var i = MONTHS.indexOf(m[1].charAt(0).toUpperCase() + m[1].slice(1,3).toLowerCase()); if(i >= 0){ var y = +m[2]; if(y < 100) y += 2000; return { k:y*100 + i + 1, t:MONTHS[i] + "-" + String(y).slice(2) }; } }
+  var d = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(r.raised || "");
+  if(d && +d[2] >= 1 && +d[2] <= 12) return { k:(+d[3])*100 + (+d[2]), t:MONTHS[+d[2]-1] + "-" + d[3].slice(2) };
+  return { k:0, t:"No date" };
+}
+function bizParse(t){
+  var blocks = [], cur = null, pending = true, rows = [];
+  (t.rows || []).forEach(function(rw){
+    var c = rw.c || [], sup = bt(c[BC.sup]), usd = bn(c[BC.usd]), inr = bn(c[BC.inr]), qty = bn(c[BC.qty]);
+    if(sup && (usd != null || inr != null || qty != null)){
+      if(pending || !cur){ cur = { rows:[], months:[] }; blocks.push(cur); pending = false; }
+      var r = {
+        month:bt(c[BC.month]), no:bt(c[BC.no]), sup:sup, buy:bt(c[BC.buy]), qty:qty, rate:bt(c[BC.rate]),
+        usd:usd, fx:bn(c[BC.fx]), inr:inr, log:bn(c[BC.log]), stat:bt(c[BC.stat]), net:bn(c[BC.net]),
+        rUsd:bn(c[BC.rUsd]), rDate:bt(c[BC.rDate]), rInr:bn(c[BC.rInr]), raised:bt(c[13]), blk:blocks.length - 1
+      };
+      r.cancel = /cancel/i.test(r.stat);
+      r.m = bizMonth(r);
+      cur.rows.push(r); rows.push(r);
+    } else if(!sup && (usd != null || inr != null) && cur) pending = true;   /* totals row ends the block */
+  });
+  /* financial-year label of each block, from its months (Apr to Mar) */
+  function fyOf(m){ if(!m.k) return null; var y = Math.floor(m.k/100), mo = m.k % 100; return mo >= 4 ? y : y - 1; }
+  blocks.forEach(function(b){ var ys = b.rows.map(function(r){ return fyOf(r.m); }).filter(function(x){ return x != null; }); b.y = ys.length ? ys.sort()[Math.floor(ys.length/2)] : null; });
+  for(var i = blocks.length - 2; i >= 0; i--) if(blocks[i].y == null && blocks[i+1].y != null) blocks[i].y = blocks[i+1].y - 1;
+  for(i = 1; i < blocks.length; i++) if(blocks[i].y == null && blocks[i-1].y != null) blocks[i].y = blocks[i-1].y + 1;
+  blocks.forEach(function(b, i){ b.t = b.y != null ? "FY " + b.y + "-" + String(b.y + 1).slice(2) : "Period " + (i + 1); });
+  return { rows:rows, blocks:blocks };
+}
 function bizLoad(){
   if(!feat("tab.business") || biz.busy) return;
   biz.busy = true;
   fetchSheet(null, BIZ_SHEET_ID, BIZ_GID).then(function(t){
-    var cols = (t.cols || []).map(function(c){ return clean(c.label); }), rows = t.rows || [];
-    if(!cols.some(Boolean)){            /* Google couldn't tell the header row: use the first row */
-      var h = (rows[0] && rows[0].c) || [];
-      cols = h.map(function(c){ return c && c.v != null ? clean(String(c.v)) : ""; });
-      rows = rows.slice(1);
-    }
-    var keep = [];                       /* drop columns that are empty everywhere */
-    cols.forEach(function(lbl, i){
-      if(lbl || rows.some(function(r){ var c = r.c && r.c[i]; return c && c.v != null && String(c.v).trim() !== ""; })) keep.push(i);
-    });
-    biz.cols = keep.map(function(i){ return { i:i, t:cols[i] || "Column " + (i+1) }; });
-    biz.rows = rows.map(function(r){
-      return keep.map(function(i){ var c = r.c && r.c[i]; return c && c.v != null ? { v:c.v, f:c.f != null ? String(c.f) : String(c.v) } : null; });
-    }).filter(function(r){ return r.some(Boolean); });
-    biz.err = null;
-  }).catch(function(e){ biz.err = e.message || String(e); biz.rows = biz.rows || []; biz.cols = biz.cols || []; })
+    var p = bizParse(t); biz.rows = p.rows; biz.blocks = p.blocks; biz.err = null;
+    if(biz.fy === "" && p.blocks.length) biz.fy = String(p.blocks.length - 1);   /* newest year first */
+    if(!p.rows.length) biz.err = "No transactions found in the sheet.";
+  }).catch(function(e){ biz.err = e.message || String(e); biz.rows = biz.rows || []; biz.blocks = biz.blocks || []; })
     .then(function(){ biz.busy = false; if(current().kind === "business") bizRender(); });
 }
-function bizClear(){ biz.cols = biz.rows = null; biz.err = null; biz.q = ""; biz.sort = null; $("bizQ").value = ""; $("bizHead").innerHTML = ""; $("bizBody").innerHTML = ""; $("bizCount").textContent = ""; }
+function bizClear(){ biz.rows = biz.blocks = null; biz.err = null; biz.q = ""; biz.fy = ""; biz.sort = null; $("bizQ").value = ""; ["bizHead","bizBody","bizStats","bizSup","bizMon"].forEach(function(i){ $(i).innerHTML = ""; }); $("bizCount").textContent = ""; $("bizNote").textContent = ""; }
+function inrF(n){ return n == null ? "" : "₹" + Math.round(n).toLocaleString("en-IN"); }
+function usdF(n){ return n == null ? "" : "$" + n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function bizBars(host, items, fmt){
+  host.innerHTML = ""; var max = Math.max.apply(null, items.map(function(x){ return x.v; }).concat([1]));
+  items.forEach(function(x){
+    var b = el("div","bar"), nm = el("div","nm", x.t), tr = el("div","track"), f = el("div","fill");
+    f.style.width = Math.max(2, x.v / max * 100) + "%"; tr.appendChild(f);
+    b.appendChild(nm); b.appendChild(tr); b.appendChild(el("div","val", fmt(x.v))); host.appendChild(b);
+  });
+  if(!items.length) host.appendChild(el("div","cap","Nothing to show."));
+}
+function bizTile(lbl, val, sub){
+  var t = el("div","card tile"); t.appendChild(el("p","lbl",lbl)); t.appendChild(el("p","val",val)); if(sub) t.appendChild(el("p","sub",sub)); return t;
+}
 function bizRender(){
   var th = $("bizHead"), tb = $("bizBody"), cnt = $("bizCount");
-  th.innerHTML = ""; tb.innerHTML = "";
+  th.innerHTML = ""; tb.innerHTML = ""; $("bizStats").innerHTML = "";
   if(!feat("tab.business")) return;
   if(biz.rows == null){ cnt.textContent = ""; var l = el("tr"), ld = el("td","empty","Loading…"); ld.colSpan = 1; l.appendChild(ld); tb.appendChild(l); bizLoad(); return; }
-  if(biz.err){ cnt.textContent = ""; var er = el("tr"), ed = el("td","empty","Could not load this sheet \u2014 " + biz.err); ed.colSpan = biz.cols.length || 1; er.appendChild(ed); tb.appendChild(er); return; }
-  var num = biz.cols.map(function(c, j){
-    var n = 0, t = 0; biz.rows.forEach(function(r){ if(r[j]){ t++; if(typeof r[j].v === "number") n++; } });
-    return t > 0 && n / t > 0.8;
+  if(biz.err){ cnt.textContent = ""; var er = el("tr"), ed = el("td","empty","Could not load this sheet — " + biz.err); ed.colSpan = 1; er.appendChild(ed); tb.appendChild(er); return; }
+  /* year selector */
+  var fy = $("bizFy"); fy.innerHTML = "";
+  biz.blocks.forEach(function(b, i){ fy.appendChild(new Option(b.t, String(i))); });
+  if(biz.blocks.length > 1) fy.appendChild(new Option("All years", "all"));
+  fy.hidden = biz.blocks.length < 2;
+  if(biz.fy !== "all" && !biz.blocks[+biz.fy]) biz.fy = String(biz.blocks.length - 1);
+  fy.value = biz.fy;
+  var scope = biz.fy === "all" ? biz.rows : biz.blocks[+biz.fy].rows;
+  var live = scope.filter(function(r){ return !r.cancel; });
+  function sum(k){ return live.reduce(function(a, r){ return a + (r[k] || 0); }, 0); }
+  var usd = sum("usd"), inr = sum("inr"), rUsd = sum("rUsd"), rInr = sum("rInr"), net = live.reduce(function(a, r){ return a + (r.net != null ? r.net : (r.inr != null ? r.inr - (r.log || 0) : 0)); }, 0);
+  var out = Math.max(0, inr - rInr);
+  var st = $("bizStats");
+  st.appendChild(bizTile("Commission earned", inrF(inr), usdF(usd) + " · " + live.length + " deals"));
+  st.appendChild(bizTile("Commission received", inrF(rInr), usdF(rUsd) + " as recorded"));
+  st.appendChild(bizTile("Still to receive", inrF(out), "earned − received"));
+  st.appendChild(bizTile("Net after logistics", inrF(net), "logistics " + inrF(live.reduce(function(a, r){ return a + (r.log || 0); }, 0))));
+  /* by supplier, by month (cancelled deals left out) */
+  var bySup = {}, byMon = {};
+  live.forEach(function(r){
+    bySup[r.sup] = (bySup[r.sup] || 0) + (r.inr || 0);
+    var m = byMon[r.m.k] = byMon[r.m.k] || { t:r.m.t, k:r.m.k, v:0 }; m.v += r.inr || 0;
   });
+  var supItems = Object.keys(bySup).map(function(k){ return { t:k, v:bySup[k] }; }).sort(function(a, b){ return b.v - a.v; });
+  var monItems = Object.keys(byMon).map(function(k){ return byMon[k]; }).sort(function(a, b){ return a.k - b.k; });
+  $("bizSupCap").textContent = "Commission in INR, cancelled deals excluded";
+  $("bizMonCap").textContent = "By month the commission was raised";
+  bizBars($("bizSup"), supItems, inrF); bizBars($("bizMon"), monItems, inrF);
+  $("bizNote").textContent = "Added up from the transaction rows below. “Received” is whatever is entered in the sheet’s received columns, so a payment recorded against several deals may make the received / still-to-receive figures approximate.";
+  /* table */
   var q = biz.q.trim().toLowerCase();
-  var rows = biz.rows.filter(function(r){ return !q || r.some(function(c){ return c && c.f.toLowerCase().indexOf(q) >= 0; }); });
-  if(biz.sort){
-    var j = biz.sort.j, d = biz.sort.dir === "desc" ? -1 : 1;
+  var rows = scope.filter(function(r){ return !q || [r.sup, r.buy, r.stat, r.month, r.rate, r.no].join(" ").toLowerCase().indexOf(q) >= 0; });
+  var cols = [
+    { t:"Month", g:function(r){ return r.month; } },
+    { t:"#", g:function(r){ return r.no; } },
+    { t:"Supplier", g:function(r){ return r.sup; } },
+    { t:"Buyer", g:function(r){ return r.buy; } },
+    { t:"Qty (MT)", n:1, k:"qty", g:function(r){ return r.qty == null ? "" : r.qty.toLocaleString("en-US",{maximumFractionDigits:3}); } },
+    { t:"Rate", g:function(r){ return r.rate; } },
+    { t:"Commission $", n:1, k:"usd", g:function(r){ return usdF(r.usd); } },
+    { t:"Commission ₹", n:1, k:"inr", g:function(r){ return inrF(r.inr); } },
+    { t:"Logistics ₹", n:1, k:"log", g:function(r){ return inrF(r.log); } },
+    { t:"Status", g:function(r){ return r.cancel ? "Cancelled" : r.stat; } },
+    { t:"Net ₹", n:1, k:"net", g:function(r){ return inrF(r.net); } },
+    { t:"Received $", n:1, k:"rUsd", g:function(r){ return usdF(r.rUsd); } },
+    { t:"Received ₹", n:1, k:"rInr", g:function(r){ return inrF(r.rInr); } },
+    { t:"Received on", g:function(r){ return r.rDate; } }
+  ];
+  if(biz.sort){ var sc = cols[biz.sort.j], d = biz.sort.dir === "desc" ? -1 : 1;
     rows = rows.slice().sort(function(a, b){
-      var x = a[j], y = b[j]; if(!x && !y) return 0; if(!x) return 1; if(!y) return -1;
-      var r = (typeof x.v === "number" && typeof y.v === "number") ? x.v - y.v : String(x.f).localeCompare(String(y.f), undefined, {numeric:true});
-      return r * d;
-    });
-  }
-  cnt.textContent = rows.length + " of " + biz.rows.length + " rows";
+      var x = sc.k ? a[sc.k] : sc.g(a), y = sc.k ? b[sc.k] : sc.g(b);
+      if(x == null || x === "") return (y == null || y === "") ? 0 : 1; if(y == null || y === "") return -1;
+      return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, {numeric:true})) * d; }); }
+  cnt.textContent = rows.length + " of " + scope.length + " deals";
   var tr = el("tr");
-  biz.cols.forEach(function(c, j){
-    var h = el("th", (num[j] ? "num " : "") + "s");
-    h.appendChild(document.createTextNode(c.t));
-    h.appendChild(el("span","ar", biz.sort && biz.sort.j === j ? (biz.sort.dir === "desc" ? " \u25bc" : " \u25b2") : " \u2195"));
-    if(num[j]) h.style.textAlign = "right";
-    h.onclick = function(){
-      biz.sort = (biz.sort && biz.sort.j === j && biz.sort.dir === "asc") ? { j:j, dir:"desc" } : { j:j, dir:"asc" };
-      bizRender();
-    };
+  cols.forEach(function(c, j){
+    var h = el("th", (c.n ? "num " : "") + "s"); h.appendChild(document.createTextNode(c.t));
+    h.appendChild(el("span","ar", biz.sort && biz.sort.j === j ? (biz.sort.dir === "desc" ? " ▼" : " ▲") : " ↕"));
+    if(c.n) h.style.textAlign = "right";
+    h.onclick = function(){ biz.sort = (biz.sort && biz.sort.j === j && biz.sort.dir === "asc") ? { j:j, dir:"desc" } : { j:j, dir:"asc" }; bizRender(); };
     tr.appendChild(h);
   });
   th.appendChild(tr);
-  if(!rows.length){ var e = el("tr"), d2 = el("td","empty", biz.rows.length ? "Nothing matches this search." : "This sheet is empty."); d2.colSpan = biz.cols.length; e.appendChild(d2); tb.appendChild(e); return; }
+  if(!rows.length){ var e = el("tr"), d2 = el("td","empty","Nothing matches this search."); d2.colSpan = cols.length; e.appendChild(d2); tb.appendChild(e); return; }
   rows.forEach(function(r){
     var row = el("tr");
-    r.forEach(function(c, j){
-      var td = el("td", num[j] ? "num" : null, c ? c.f : "");
-      td.setAttribute("data-l", biz.cols[j].t);
-      row.appendChild(td);
-    });
+    cols.forEach(function(c){ var td = el("td", c.n ? "num" : null, c.g(r)); td.setAttribute("data-l", c.t); row.appendChild(td); });
     tb.appendChild(row);
   });
 }
 $("bizQ").oninput = function(){ biz.q = this.value; bizRender(); };
+$("bizFy").onchange = function(){ biz.fy = this.value; bizRender(); };
 
 /* ============================ wiring ============================ */
 function renderAll(){
