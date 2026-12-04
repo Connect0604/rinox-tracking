@@ -630,7 +630,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <div class="bz-head">
       <div><h2 class="bz-title">Business</h2><p class="bz-sub" id="bizSub"></p></div>
       <div class="bz-act">
-        <a class="bz-ai" data-feat="business.assistant" href="https://chatgpt.com/g/g-p-6b127e53a274819192f31e4e56cec524-rinova/project" target="_blank" rel="noopener noreferrer" title="Open the Rinova AI assistant in a new tab"><span aria-hidden="true">✦</span> Ask Rinova ↗</a>
+        <a class="bz-ai" data-feat="business.assistant" href="https://chatgpt.com/g/g-p-6b127e53a274819192f31e4e56cec524-rinova/project" target="_blank" rel="noopener" id="bizAi" title="Open the Rinova AI assistant"><span aria-hidden="true">✦</span> Ask Rinova ↗</a>
         <select id="bizFy" aria-label="Financial year"></select>
       </div>
     </div>
@@ -3558,6 +3558,8 @@ function bizRender(){
     tb.appendChild(row_);
   });
 }
+/* Safari and installed web apps can swallow target=_blank: open it ourselves and fall back to this window */
+$("bizAi").onclick = function(e){ e.preventDefault(); var u = this.href, w = null; try{ w = window.open(u, "_blank"); }catch(x){} if(!w) location.href = u; };
 $("bizQ").oninput = function(){ biz.q = this.value; bizRender(); };
 $("bizFy").onchange = function(){ biz.fy = this.value; bizRender(); };
 
