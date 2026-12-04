@@ -23,5 +23,6 @@ Documents & export,docs.csv,Export CSV,login,
 Documents & export,docs.commission_note,Commission Note (Print note / Save PDF),login,
 Documents & export,docs.cumulative_print,Cumulative print (combined note),login,Needs docs.commission_note too
 Data & sync,data.refresh,Refresh button,free,
+Data & sync,data.open_sheet,Open Google Sheet (header button + detail panel link),login,
 Settings,settings.panel,Settings (gear icon),free,
 Settings,settings.currency_view,Currency view (market / official),free,

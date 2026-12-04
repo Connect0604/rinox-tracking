@@ -74,7 +74,7 @@ body{
    status / year / open-sheet. Wide screens: one row of controls, rate strip below. */
 .top{display:grid;align-items:center;gap:12px 8px;margin-bottom:23px;padding-bottom:19px;position:relative;
   grid-template-columns:minmax(0,1fr) auto auto auto;
-  grid-template-areas:"brand gear refresh login" "rates rates rates rates" "sync year year year"}
+  grid-template-areas:"brand gear refresh login" "rates rates rates rates" "sync year sheet sheet"}
 .hbrand{grid-area:brand;display:flex;align-items:center;gap:12px;min-width:0}
 .rates{grid-area:rates;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .rates:not(:has(.rt:not([hidden]):not(.feat-off))){display:none}
@@ -82,9 +82,11 @@ body{
 .top #fYear{grid-area:year}
 .top #settingsBtn{grid-area:gear}
 .top #refresh{grid-area:refresh}
+.top #sheetLink{grid-area:sheet;justify-self:end}
 @media (min-width:900px){
-  .top{grid-template-columns:minmax(0,1fr) auto auto auto auto auto;gap:14px 10px;
-    grid-template-areas:"brand sync year gear refresh login" "rates rates rates rates rates rates"}
+  .top{grid-template-columns:minmax(0,1fr) auto auto auto auto auto auto;gap:14px 10px;
+    grid-template-areas:"brand sync year gear refresh sheet login" "rates rates rates rates rates rates rates"}
+  .top #sheetLink{justify-self:auto}
   .rates{display:flex;flex-wrap:wrap;gap:10px}
   .rt{min-width:200px}
 }
@@ -445,6 +447,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
     </button>
     <button class="btn" id="refresh" data-feat="data.refresh">Refresh</button>
+    <a class="btn" id="sheetLink" data-feat="data.open_sheet" target="_blank" rel="noopener">Open sheet ↗</a>
     <button class="btn primary" id="loginBtn" type="button" hidden>Login</button>
   </header>
 
@@ -2311,6 +2314,12 @@ function openPanel(rec, kind){
     body.appendChild(sec);
   });
 
+  if(feat("data.open_sheet")){
+    var src = el("div","sec"), a = el("a","btn");
+    a.href = SHEET_URL; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "Edit in Google Sheets ↗";
+    src.appendChild(a); body.appendChild(src);
+  }
 
   $("ov").hidden = false;
   document.body.style.overflow = "hidden";
@@ -2922,6 +2931,7 @@ function setFeats(text){
 /* true when this feature may be used now (unknown ids are free) */
 function feat(id){ return FEATS[id] === "login" ? isAdmin() : true; }
 function applyFeatures(){
+  $("sheetLink").href = SHEET_URL;
   document.querySelectorAll("[data-feat]").forEach(function(n){ n.classList.toggle("feat-off", !feat(n.getAttribute("data-feat"))); });
 }
 function loadFeatures(){
