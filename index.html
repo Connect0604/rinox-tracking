@@ -189,6 +189,22 @@ body:not(.admin) .admin-only{display:none !important}
 .bz-tall button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
 .bz-cl{font-size:12px;font-weight:600;color:var(--ink-2);margin:12px 0 2px}
 .bz-cl:first-child{margin-top:0}
+.bz-flow{margin-top:18px;display:grid;grid-template-columns:64px 1fr;gap:8px 12px;align-items:center}
+.bz-flow .fl{font-size:12px;color:var(--muted)}
+.bz-flow .tr{display:flex;gap:2px;height:22px}
+.bz-flow .tr i{display:block;border-radius:4px;min-width:3px}
+.bz-flow .lgd{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--ink-2)}
+.bz-flow .lgd span{display:inline-flex;align-items:center;gap:6px}
+.bz-flow .lgd em{width:9px;height:9px;border-radius:3px;display:inline-block}
+.bz-bk .big.pos{color:var(--good-ink)}.bz-bk .big.neg{color:var(--critical-ink)}
+.bz-trk{position:relative;height:16px;border-radius:8px;background:var(--grid);margin:14px 0 8px}
+.bz-trk .e,.bz-trk .f{position:absolute;left:0;top:0;bottom:0;border-radius:8px}
+.bz-trk .e{background:color-mix(in srgb, var(--accent) 30%, transparent)}
+.bz-trk .f{background:var(--accent)}
+.bz-trk .tg{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);border-radius:1px}
+.bz-yl{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--ink-2)}
+.bz-yl span{display:inline-flex;align-items:center;gap:6px}
+.bz-yl em{width:9px;height:9px;border-radius:3px;display:inline-block}
 .bz-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
 .bz-two .bz-w{grid-column:span 2}
 .bz-p{padding:16px 18px}
@@ -604,9 +620,10 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     </div>
 
     <div class="bz-view" data-v="cash" hidden>
+      <section class="card bz-p" data-feat="business.forecast"><h3>Cash position</h3><p class="cap">What is still to come in, what is still to go out, and what is left.</p><div id="bizCash"></div></section>
       <div class="bz-two">
-        <section class="card bz-p" data-feat="business.forecast"><h3>Cash outlook</h3><p class="cap">What is still to come in and go out.</p><div id="bizCash"></div></section>
         <section class="card bz-p" data-feat="business.expenses"><h3>Logistics payments</h3><p class="cap">Tap a part to see its deals.</p><div id="bizLog"></div></section>
+        <section class="card bz-p" id="cardBizYear" data-feat="business.forecast"><h3>Year outlook</h3><p class="cap">Where the year is heading, and how far it is from the target.</p><div id="bizYear"></div></section>
       </div>
     </div>
 
@@ -3070,7 +3087,7 @@ function bizLoad(){
 function bizClear(){
   ["chBizMon","chBizYoy"].forEach(function(i){ if(charts[i]){ charts[i].destroy(); delete charts[i]; } });
   biz.rows = biz.blocks = null; biz.err = null; biz.q = ""; biz.fy = ""; biz.sort = null; biz.exp = ""; biz.view = "summary"; $("bizQ").value = "";
-  ["bizHero","bizSup","bizCash","bizLog","bizHealth","bizProf","bizConc","bizRisk","bizHead","bizBody","bizSeg","bizChip"].forEach(function(i){ $(i).innerHTML = ""; });
+  ["bizHero","bizSup","bizCash","bizYear","bizLog","bizHealth","bizProf","bizConc","bizRisk","bizHead","bizBody","bizSeg","bizChip"].forEach(function(i){ $(i).innerHTML = ""; });
   $("bizCount").textContent = ""; $("bizNote").textContent = ""; $("bizSub").textContent = "";
 }
 function inrF(n){ return n == null ? "" : "₹" + Math.round(n).toLocaleString("en-IN"); }
@@ -3209,41 +3226,68 @@ function bizCharts(scope, T){
   }
 }
 
-function bizCash(scope, blk, inProgress, a){
+function bizCash(scope, blk, inProgress, a, T){
   var host = $("bizCash"); host.innerHTML = "";
   var live = scope.filter(function(r){ return !r.cancel; });
   function sm(arr, f){ return arr.reduce(function(x, r){ return x + f(r); }, 0); }
   var pipe = live.filter(function(r){ return /^live/i.test(r.stat); }), done = live.filter(function(r){ return !/^live/i.test(r.stat); });
   var pipeInr = sm(pipe, function(r){ return r.inr || 0; });
   var wait = Math.max(0, sm(done, function(r){ return (r.inr || 0) - (r.rInr || 0); }));   /* netted over the year so one payment logged against several deals still balances */
-  var owe = sm(live.filter(function(r){ return r.expS === "due" || r.expS === "pending"; }), function(r){ return r.log; });
-  var net = pipeInr + wait - owe;
-  group(host, "Coming in");
-  host.appendChild(row("Pipeline commission", pipe.length + " live deal" + (pipe.length === 1 ? "" : "s") + ", earned when they complete", inrF(pipeInr)));
-  host.appendChild(row("Billed, awaiting payment", "completed deals not fully received (indicative)", inrF(wait)));
-  group(host, "Going out");
-  host.appendChild(row("Logistics still to pay", "due plus pending", "− " + inrF(owe)));
-  host.appendChild(row("Net cash outlook", "", (net < 0 ? "− " : "") + inrF(Math.abs(net)), { t:net >= 0 ? "positive" : "negative", c:net >= 0 ? "up" : "dn" }, "tot"));
-  if(!blk) return;
-  group(host, "Year outlook");
-  var earned = a.inr;
+  var dueV = sm(live.filter(function(r){ return r.expS === "due"; }), function(r){ return r.log; }), penV = sm(live.filter(function(r){ return r.expS === "pending"; }), function(r){ return r.log; });
+  var inn = pipeInr + wait, owe = dueV + penV, net = inn - owe;
+  var B = dEl("div","bz-blocks");
+  B.appendChild(bizBlock("Coming in", inrF(inn), { t:pipe.length + " live deal" + (pipe.length === 1 ? "" : "s") + " + completed, not yet received", c:"" }));
+  B.appendChild(bizBlock("Going out", owe ? "− " + inrF(owe) : inrF(0), { t:"logistics due plus pending", c:"" }));
+  var nb = bizBlock("Net cash outlook", (net < 0 ? "− " : "") + inrF(Math.abs(net)), { t:net >= 0 ? "✓ positive" : "✕ negative", c:net >= 0 ? "up" : "dn" });
+  nb.querySelector(".big").className += net >= 0 ? " pos" : " neg"; B.appendChild(nb); host.appendChild(B);
+  /* flow bars, both on the same scale so in versus out can be compared by eye */
+  var mx = Math.max(inn, owe, 1), F = dEl("div","bz-flow");
+  function lane(label, parts){
+    F.appendChild(dEl("div","fl", label)); var tr = dEl("div","tr");
+    parts.forEach(function(x){ if(!x.v) return; var i = dEl("i"); i.style.width = (x.v / mx * 100) + "%"; i.style.background = x.c; i.title = x.t + ": " + inrF(x.v); tr.appendChild(i); }); F.appendChild(tr);
+  }
+  var cA = T.accent, cB = "color-mix(in srgb, " + T.accent + " 45%, " + cssVar("--surface") + ")";
+  lane("In", [ { t:"Pipeline commission", v:pipeInr, c:cA }, { t:"Billed, awaiting payment", v:wait, c:cB } ]);
+  var lg = dEl("div","lgd"); [ ["Pipeline commission " + inrC(pipeInr), cA], ["Billed, awaiting payment " + inrC(wait), cB] ].forEach(function(x){ var sp = dEl("span"); var e = dEl("em"); e.style.background = x[1]; sp.appendChild(e); sp.appendChild(document.createTextNode(x[0])); lg.appendChild(sp); }); F.appendChild(lg);
+  lane("Out", [ { t:"Logistics due", v:dueV, c:T.critical }, { t:"Logistics pending", v:penV, c:T.series2 } ]);
+  var lg2 = dEl("div","lgd"); [ ["Due " + inrC(dueV), T.critical], ["Pending " + inrC(penV), T.series2] ].forEach(function(x){ var sp = dEl("span"); var e = dEl("em"); e.style.background = x[1]; sp.appendChild(e); sp.appendChild(document.createTextNode(x[0])); lg2.appendChild(sp); }); F.appendChild(lg2);
+  host.appendChild(F);
+  bizYear(live, blk, inProgress, a, T);
+}
+function bizYear(live, blk, inProgress, a, T){
+  var host = $("bizYear"); host.innerHTML = ""; $("cardBizYear").hidden = !blk; if(!blk) return;
+  var earned = a.inr, exp = earned, hi = earned;
   if(inProgress){
     var now = new Date(), months = Math.max(1, (now - new Date(blk.y, 3, 1)) / 86400000 / 30.44), rr = earned / Math.min(months, 12) * 12;
     var byM = {}; live.forEach(function(r){ if(r.m.k) byM[r.m.k] = (byM[r.m.k] || 0) + (r.inr || 0); });
     var l3 = Object.keys(byM).map(Number).sort(function(x, y){ return x - y; }).slice(-3);
-    var exp = Math.max(earned, rr), hi = Math.max(exp, l3.length ? sm(l3, function(k){ return byM[k]; }) / l3.length * 12 : rr);
-    host.appendChild(row("Year-end projection", "range " + inrC(earned) + " to " + inrC(hi) + " if the pace holds", inrF(exp)));
-  } else host.appendChild(row("Year total", "this year is complete", inrF(earned)));
-  var tg = (settings.bizTarget || {})[blk.t];
-  var tr = row("Yearly target", tg ? Math.round(earned / tg * 100) + "% reached" + (earned >= tg ? ", target met" : ", " + inrC(tg - earned) + " to go") : "not set", tg ? inrF(tg) : "");
+    exp = Math.max(earned, rr); hi = Math.max(exp, l3.length ? l3.reduce(function(x, k){ return x + byM[k]; }, 0) / l3.length * 12 : rr);
+  }
+  var tg = (settings.bizTarget || {})[blk.t], top = Math.max(hi, tg || 0, 1);
+  var B = dEl("div","bz-blocks"); B.style.gridTemplateColumns = "1fr";
+  var bk = bizBlock(inProgress ? "Year-end projection" : "Year total", inrF(exp), { t:inProgress ? "range " + inrC(earned) + " to " + inrC(hi) + " if the pace holds" : "this year is complete", c:"" });
+  bk.style.padding = "0"; B.appendChild(bk); host.appendChild(B);
+  var trk = dEl("div","bz-trk"); trk.setAttribute("role","img"); trk.setAttribute("aria-label","Earned " + inrC(earned) + ", projected " + inrC(hi) + (tg ? ", target " + inrC(tg) : ""));
+  var e = dEl("div","e"); e.style.width = (hi / top * 100) + "%"; trk.appendChild(e);
+  var f = dEl("div","f"); f.style.width = (earned / top * 100) + "%"; trk.appendChild(f);
+  if(tg){ var m = dEl("div","tg"); m.style.left = "calc(" + (tg / top * 100) + "% - 1px)"; trk.appendChild(m); }
+  host.appendChild(trk);
+  var yl = dEl("div","bz-yl"); [ ["Earned " + inrC(earned), T.accent], inProgress ? ["Projected " + inrC(hi), "color-mix(in srgb, " + T.accent + " 30%, " + cssVar("--surface") + ")"] : null ].forEach(function(x){ if(!x) return; var sp = dEl("span"); var i = dEl("em"); i.style.background = x[1]; sp.appendChild(i); sp.appendChild(document.createTextNode(x[0])); yl.appendChild(sp); });
+  if(tg){ var sp = dEl("span"); var i = dEl("em"); i.style.background = cssVar("--ink"); i.style.width = "3px"; sp.appendChild(i); sp.appendChild(document.createTextNode("Target " + inrC(tg))); yl.appendChild(sp); }
+  host.appendChild(yl);
+  var tr = dEl("div","bz-tgt"); tr.style.cssText = "display:flex;align-items:center;gap:14px;margin-top:18px;padding-top:14px;border-top:1px solid var(--grid)";
+  if(tg) tr.appendChild(ringSvg(Math.min(100, earned / tg * 100), 56, earned >= tg ? cssVar("--good") : T.accent));
+  var tx = dEl("div"); tx.style.cssText = "flex:1;min-width:0";
+  tx.appendChild(dEl("p","k", "Yearly target")); tx.lastChild.style.cssText = "margin:0;font-size:12px;color:var(--muted)";
+  var tv = dEl("p", null, tg ? (earned >= tg ? "Target met" : inrC(tg - earned) + " to go") : "Not set"); tv.style.cssText = "margin:2px 0 0;font-weight:620"; tx.appendChild(tv);
+  tr.appendChild(tx);
   var b = dEl("button","bz-btn", tg ? "Change" : "Set target"); b.type = "button";
   b.onclick = function(){
     var v = window.prompt("Yearly commission target for " + blk.t + " (₹). Leave empty to clear.", tg ? String(tg) : "");
     if(v === null) return; var n = parseFloat(String(v).replace(/[^0-9.]/g, ""));
     settings.bizTarget = settings.bizTarget || {}; if(n > 0) settings.bizTarget[blk.t] = n; else delete settings.bizTarget[blk.t]; saveSettings(); bizRender();
   };
-  tr.querySelector(".v").appendChild(b); host.appendChild(tr);
-  if(tg){ var rw = dEl("div","bz-ringrow"); rw.appendChild(ringSvg(Math.min(100, earned / tg * 100), 56, cssVar("--accent"))); rw.appendChild(dEl("p","bz-n", inrC(earned) + " of " + inrC(tg))); host.appendChild(rw); }
+  tr.appendChild(b); host.appendChild(tr);
 }
 
 function bizLogistics(scope, T){
@@ -3398,7 +3442,7 @@ function bizRender(){
   /* content */
   bizHero(scope, a, p, prevBlk ? prevBlk.t : "", inProgress, blk ? blk.t : "all years");
   bizSupplierBars(scope, a);
-  bizCash(scope, blk, inProgress, a);
+  bizCash(scope, blk, inProgress, a, T);
   bizLogistics(scope, T);
   bizPerfAll(scope, a, p, prevBlk ? prevBlk.t : "", T);
   bizCharts(scope, T);
