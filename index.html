@@ -121,6 +121,9 @@ body{
 /* anything marked class="admin-only" is visible only after an admin signs in */
 body:not(.admin) .admin-only{display:none !important}
 .feat-off{display:none !important}
+#bizTbl tbody tr{cursor:default}
+#bizTbl tbody tr:hover{background:transparent}
+#bizWrap .empty{padding:28px 12px;text-align:center;color:var(--muted)}
 .authov{position:fixed;inset:0;z-index:300;background:rgba(11,11,11,.5);display:flex;align-items:center;justify-content:center;padding:16px}
 .authov[hidden]{display:none}
 .authbox{width:min(360px,100%);background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px 22px;
@@ -453,6 +456,15 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
   <nav class="tabs" id="tabs" role="tablist"></nav>
 
+  <section id="bizWrap" data-feat="tab.business" hidden>
+    <div class="tools">
+      <input type="search" id="bizQ" placeholder="Search this sheet…" aria-label="Search business data">
+      <div class="sp"></div>
+      <span class="count" id="bizCount"></span>
+    </div>
+    <div class="tablewrap"><table id="bizTbl"><thead id="bizHead"></thead><tbody id="bizBody"></tbody></table></div>
+  </section>
+
   <section id="overviewWrap" hidden>
 
     <section class="stats" id="ovStats" data-feat="overview.summary" aria-label="Business summary"></section>
@@ -670,6 +682,7 @@ var AUTO_REFRESH_MS = 5 * 60 * 1000;
 
 var TABS = [
   { key:"overview",  sheet:null,                       label:"Overview",  kind:"overview" },
+  { key:"business",  sheet:null,                       label:"Business",  kind:"business" },
   { key:"live",      sheet:"LIVE",                     label:"Live",      kind:"shipment" },
   { key:"completed", sheet:"COMPLETED",                label:"Completed", kind:"shipment" },
   { key:"claims",    sheet:"CLAIMS Dong-A , SHINSUNG", label:"Claims",    kind:"claim"    },
@@ -816,7 +829,7 @@ function cellNum(c){
    gviz replies as a script call, which works from file:// as well as from any
    host — no CORS preflight, no server, no API key. */
 var seq = 0;
-function fetchSheet(name){
+function fetchSheet(name, sheetId, gid){
   return new Promise(function(resolve, reject){
     var cb = "__rinox_cb_" + (++seq);
     var s = document.createElement("script");
@@ -832,9 +845,9 @@ function fetchSheet(name){
       } else resolve(res.table);
     };
     s.onerror = function(){ done(); reject(new Error("Could not load the sheet (offline, or access revoked).")); };
-    s.src = "https://docs.google.com/spreadsheets/d/" + SHEET_ID + "/gviz/tq"
+    s.src = "https://docs.google.com/spreadsheets/d/" + (sheetId || SHEET_ID) + "/gviz/tq"
           + "?tqx=" + encodeURIComponent("out:json;responseHandler:" + cb)
-          + "&sheet=" + encodeURIComponent(name)
+          + (gid != null ? "&gid=" + encodeURIComponent(gid) : "&sheet=" + encodeURIComponent(name))
           + "&headers=1&tq=&_=" + Date.now();
     document.head.appendChild(s);
   });
@@ -1941,7 +1954,7 @@ function renderTabs(){
     b.type = "button"; b.setAttribute("role","tab");
     b.setAttribute("aria-selected", t.key === state.tab ? "true" : "false");
     b.appendChild(document.createTextNode(t.label));
-    if(t.kind !== "overview")
+    if(t.kind !== "overview" && t.kind !== "business")
       b.appendChild(el("span","n", state.err[t.key] ? "!" : String(recs(t.key).length)));
     b.onclick = function(){
       if(state.tab === t.key) return;
@@ -2817,23 +2830,101 @@ function exportCsv(){
   setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
 }
 
+/* ============================ Business tab ============================
+   A second Google Sheet, shown only while signed in (feature tab.business in
+   features.csv). The sheet is never requested for a logged-out visitor.
+   Columns are taken from the sheet itself, so no field list is needed. */
+var BIZ_SHEET_ID = "1j2IOkMbAuTQjMmbwgRBM4bL7Ci6wTCykVpCfyjBhJZI", BIZ_GID = 0;
+var biz = { cols:null, rows:null, err:null, busy:false, q:"", sort:null };
+function bizLoad(){
+  if(!feat("tab.business") || biz.busy) return;
+  biz.busy = true;
+  fetchSheet(null, BIZ_SHEET_ID, BIZ_GID).then(function(t){
+    var cols = (t.cols || []).map(function(c){ return clean(c.label); }), rows = t.rows || [];
+    if(!cols.some(Boolean)){            /* Google couldn't tell the header row: use the first row */
+      var h = (rows[0] && rows[0].c) || [];
+      cols = h.map(function(c){ return c && c.v != null ? clean(String(c.v)) : ""; });
+      rows = rows.slice(1);
+    }
+    var keep = [];                       /* drop columns that are empty everywhere */
+    cols.forEach(function(lbl, i){
+      if(lbl || rows.some(function(r){ var c = r.c && r.c[i]; return c && c.v != null && String(c.v).trim() !== ""; })) keep.push(i);
+    });
+    biz.cols = keep.map(function(i){ return { i:i, t:cols[i] || "Column " + (i+1) }; });
+    biz.rows = rows.map(function(r){
+      return keep.map(function(i){ var c = r.c && r.c[i]; return c && c.v != null ? { v:c.v, f:c.f != null ? String(c.f) : String(c.v) } : null; });
+    }).filter(function(r){ return r.some(Boolean); });
+    biz.err = null;
+  }).catch(function(e){ biz.err = e.message || String(e); biz.rows = biz.rows || []; biz.cols = biz.cols || []; })
+    .then(function(){ biz.busy = false; if(current().kind === "business") bizRender(); });
+}
+function bizClear(){ biz.cols = biz.rows = null; biz.err = null; biz.q = ""; biz.sort = null; $("bizQ").value = ""; $("bizHead").innerHTML = ""; $("bizBody").innerHTML = ""; $("bizCount").textContent = ""; }
+function bizRender(){
+  var th = $("bizHead"), tb = $("bizBody"), cnt = $("bizCount");
+  th.innerHTML = ""; tb.innerHTML = "";
+  if(!feat("tab.business")) return;
+  if(biz.rows == null){ cnt.textContent = ""; var l = el("tr"), ld = el("td","empty","Loading…"); ld.colSpan = 1; l.appendChild(ld); tb.appendChild(l); bizLoad(); return; }
+  if(biz.err){ cnt.textContent = ""; var er = el("tr"), ed = el("td","empty","Could not load this sheet \u2014 " + biz.err); ed.colSpan = biz.cols.length || 1; er.appendChild(ed); tb.appendChild(er); return; }
+  var num = biz.cols.map(function(c, j){
+    var n = 0, t = 0; biz.rows.forEach(function(r){ if(r[j]){ t++; if(typeof r[j].v === "number") n++; } });
+    return t > 0 && n / t > 0.8;
+  });
+  var q = biz.q.trim().toLowerCase();
+  var rows = biz.rows.filter(function(r){ return !q || r.some(function(c){ return c && c.f.toLowerCase().indexOf(q) >= 0; }); });
+  if(biz.sort){
+    var j = biz.sort.j, d = biz.sort.dir === "desc" ? -1 : 1;
+    rows = rows.slice().sort(function(a, b){
+      var x = a[j], y = b[j]; if(!x && !y) return 0; if(!x) return 1; if(!y) return -1;
+      var r = (typeof x.v === "number" && typeof y.v === "number") ? x.v - y.v : String(x.f).localeCompare(String(y.f), undefined, {numeric:true});
+      return r * d;
+    });
+  }
+  cnt.textContent = rows.length + " of " + biz.rows.length + " rows";
+  var tr = el("tr");
+  biz.cols.forEach(function(c, j){
+    var h = el("th", (num[j] ? "num " : "") + "s");
+    h.appendChild(document.createTextNode(c.t));
+    h.appendChild(el("span","ar", biz.sort && biz.sort.j === j ? (biz.sort.dir === "desc" ? " \u25bc" : " \u25b2") : " \u2195"));
+    if(num[j]) h.style.textAlign = "right";
+    h.onclick = function(){
+      biz.sort = (biz.sort && biz.sort.j === j && biz.sort.dir === "asc") ? { j:j, dir:"desc" } : { j:j, dir:"asc" };
+      bizRender();
+    };
+    tr.appendChild(h);
+  });
+  th.appendChild(tr);
+  if(!rows.length){ var e = el("tr"), d2 = el("td","empty", biz.rows.length ? "Nothing matches this search." : "This sheet is empty."); d2.colSpan = biz.cols.length; e.appendChild(d2); tb.appendChild(e); return; }
+  rows.forEach(function(r){
+    var row = el("tr");
+    r.forEach(function(c, j){
+      var td = el("td", num[j] ? "num" : null, c ? c.f : "");
+      td.setAttribute("data-l", biz.cols[j].t);
+      row.appendChild(td);
+    });
+    tb.appendChild(row);
+  });
+}
+$("bizQ").oninput = function(){ biz.q = this.value; bizRender(); };
+
 /* ============================ wiring ============================ */
 function renderAll(){
   if(!tabOk(state.tab)){
     var ok = TABS.filter(function(t){ return tabOk(t.key); })[0];
     if(ok){ state.tab = ok.key; if(location.hash.replace(/^#/,"") !== ok.key) location.hash = ok.key; }
   }
-  var isOverview = current().kind === "overview";
+  var kind = current().kind, isOverview = kind === "overview", isBiz = kind === "business";
   $("overviewWrap").hidden = !isOverview;
-  $("toolsWrap").hidden = isOverview;
-  $("tableWrapEl").hidden = isOverview;
+  $("bizWrap").hidden = !isBiz;
+  $("toolsWrap").hidden = isOverview || isBiz;
+  $("tableWrapEl").hidden = isOverview || isBiz;
   renderYear();
   renderTabs();
   if(isOverview) renderOverview();
+  else if(isBiz) bizRender();
   else { renderFilters(); renderTable(); }
 }
 
-$("refresh").onclick = function(){ load(); };
+$("refresh").onclick = function(){ load(); if(feat("tab.business")) bizLoad(); };
 $("fYear").onchange = function(){
   state.year = this.value;
   try{ localStorage.setItem(YEAR_KEY, state.year); }catch(e){}
@@ -2908,7 +2999,8 @@ function authSession(){
 var booted = false;
 function isAdmin(){ return document.body.classList.contains("admin"); }
 /* ---- feature access list (features.csv): decides what is free and what needs login ---- */
-var FEATS = {}, FEATS_KEY = "rinox_features_v1";
+var FEAT_DEFAULTS = { "tab.business":"login" };   /* locked even if features.csv cannot be read */
+var FEATS = JSON.parse(JSON.stringify(FEAT_DEFAULTS)), FEATS_KEY = "rinox_features_v1";
 function parseCsv(t){
   var rows = [], row = [], f = "", q = false, i, c;
   for(i = 0; i < t.length; i++){
@@ -2925,7 +3017,7 @@ function parseCsv(t){
 function setFeats(text){
   var rows = parseCsv(text), h = rows.shift() || [], ci = h.indexOf("feature_id"), ai = h.indexOf("access");
   if(ci < 0 || ai < 0) throw new Error("bad features.csv");
-  var m = {}; rows.forEach(function(r){ if(r[ci]) m[r[ci].trim()] = (r[ai] || "").trim().toLowerCase(); });
+  var m = JSON.parse(JSON.stringify(FEAT_DEFAULTS)); rows.forEach(function(r){ if(r[ci]) m[r[ci].trim()] = (r[ai] || "").trim().toLowerCase(); });
   FEATS = m;
 }
 /* true when this feature may be used now (unknown ids are free) */
@@ -2952,7 +3044,7 @@ function setAdmin(a){
   b.classList.toggle("primary", !a);
   b.title = a ? "Signed in as " + a.u : "Admin sign-in";
   applyFeatures();
-  if(booted){ cumSel = []; renderAll(); }
+  if(booted){ cumSel = []; if(!a) bizClear(); renderAll(); }
 }
 var authFails = 0;
 $("authForm").onsubmit = function(e){

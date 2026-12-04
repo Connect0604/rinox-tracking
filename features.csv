@@ -9,6 +9,7 @@ Dashboard & analytics,overview.mix,Material and origin mix charts,free,
 Dashboard & analytics,overview.operations,Operations summary,free,
 Dashboard & analytics,overview.followup,Needs follow-up list,free,
 Dashboard & analytics,overview.drilldown,Chart drill-down list,free,
+Business data,tab.business,Business tab (second Google Sheet),login,Read from its own sheet only after login
 Shipment & claim tracking,tab.live,Live tab,free,
 Shipment & claim tracking,tab.completed,Completed tab,free,
 Shipment & claim tracking,tab.claims,Claims tab,free,
