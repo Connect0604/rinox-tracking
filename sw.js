@@ -7,7 +7,7 @@
    the app's own existing "Could not load this tab" / "Sync failed" states,
    which is the honest behavior. */
 
-var SHELL_CACHE = "rinox-shell-v40";
+var SHELL_CACHE = "rinox-shell-v41";
 var SHELL_FILES = [
   "./",
   "./index.html",

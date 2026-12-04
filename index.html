@@ -155,6 +155,14 @@ body:not(.admin) .admin-only{display:none !important}
 .bz-strip{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr));margin-bottom:12px}
 .bz-strip>div{padding:18px 20px;min-width:0}
 .bz-strip>div+div{border-left:1px solid var(--grid)}
+.bz-strip>div{display:flex;flex-direction:column}
+.bz-mb{margin-top:auto;padding-top:14px}
+.bz-mb .t{height:8px;border-radius:4px;background:var(--grid);overflow:hidden}
+.bz-mb .t i{display:block;height:100%;border-radius:4px}
+.bz-mb .c{font-size:12px;color:var(--ink-2);margin:6px 0 0}
+.bz-ms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:6px 0 4px}
+.bz-ms>div{padding:0 16px;min-width:0}.bz-ms>div:first-child{padding-left:0}.bz-ms>div+div{border-left:1px solid var(--grid)}
+.bz-ms .k{font-size:12px;color:var(--muted);margin:0 0 2px}.bz-ms .v{font-size:20px;font-weight:650;letter-spacing:-.01em;margin:0}.bz-ms .n{font-size:12px;color:var(--ink-2);margin:2px 0 0}
 .bz-k{font-size:12px;color:var(--muted);margin:0 0 6px}
 .bz-hv{font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1.05;margin:0}
 .bz-v{font-size:22px;font-weight:650;letter-spacing:-.01em;line-height:1.15;margin:0}
@@ -236,10 +244,11 @@ body:not(.admin) .admin-only{display:none !important}
 .bz-lg b{font-size:14px;font-variant-numeric:tabular-nums}
 .bz-lg[aria-pressed=true]{background:var(--accent-soft)}
 .bz-bars{display:grid;gap:10px}
-.bz-b{display:grid;grid-template-columns:minmax(80px,140px) 1fr 40px;gap:10px;align-items:center;font-size:12.5px;appearance:none;background:none;border:0;font-family:inherit;color:inherit;padding:0;cursor:pointer;text-align:left}
+.bz-b{display:grid;grid-template-columns:minmax(80px,140px) 1fr 92px;gap:10px;align-items:center;font-size:12.5px;appearance:none;background:none;border:0;font-family:inherit;color:inherit;padding:0;cursor:pointer;text-align:left}
 .bz-b .nm{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bz-b .tr{height:12px;background:var(--grid);border-radius:4px;overflow:hidden}
+.bz-b .tr{height:16px;background:var(--grid);border-radius:4px;overflow:hidden}
 .bz-b .tr i{display:block;height:100%;background:var(--accent);border-radius:0 4px 4px 0}
+.bz-b .pc small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
 .bz-b .pc{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .bz-b[aria-pressed=true] .nm{color:var(--ink);font-weight:620}
 .bz-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:5px 6px 5px 10px;border-radius:99px;background:var(--accent-soft);color:var(--ink)}
@@ -251,6 +260,7 @@ body:not(.admin) .admin-only{display:none !important}
   .bz-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
   .bz-strip>div{padding:14px 12px}
   .bz-strip>div:first-child{grid-column:1/-1;padding:16px 16px 12px}
+  .bz-ms .v{font-size:16px}.bz-ms>div{padding:0 8px}
   .bz-strip>div:nth-child(2){border-left:0}
   .bz-strip>div:nth-child(n+2){border-top:1px solid var(--grid)}
   .bz-hv{font-size:38px}.bz-v{font-size:16px}
@@ -610,6 +620,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
         <section class="card bz-p bz-w" data-feat="business.charts">
           <div class="bz-ch"><div><h3>Commission by month</h3><p class="cap" id="bizMonCap">Commission and logistics, INR. Cancelled deals excluded.</p></div>
             <div class="bz-opt" id="bizMonType" role="group" aria-label="Chart type"></div></div>
+          <div class="bz-ms" id="bizMonStats"></div>
           <div class="cv h-trend"><canvas id="chBizMon"></canvas></div>
         </section>
         <section class="card bz-p bz-w" data-feat="business.charts">
@@ -3164,12 +3175,16 @@ function bizHero(scope, a, p, prevLabel, inProgress, fyLabel){
   var mv = Object.keys(mo).map(Number).sort(function(x, y){ return x - y; }).map(function(k){ return mo[k]; });
   if(mv.length >= 2){ c1.appendChild(sparkSvg(mv, cssVar("--accent"))); }
   h.appendChild(c1);
-  var pct = a.inr ? Math.min(100, a.rInr / a.inr * 100) : 0, c2 = dEl("div");
-  c2.appendChild(dEl("p","bz-k","Received")); c2.appendChild(dEl("p","bz-v", inrC(a.rInr)));
-  var rr = dEl("div","bz-ringrow"); rr.appendChild(ringSvg(pct, 44, cssVar("--accent"))); rr.appendChild(dEl("p","bz-n","of earned")); c2.appendChild(rr); h.appendChild(c2);
-  var c3 = dEl("div"); c3.appendChild(dEl("p","bz-k","Still to receive")); c3.appendChild(dEl("p","bz-v", inrC(Math.max(0, a.inr - a.rInr)))); c3.appendChild(dEl("p","bz-n","earned − received")); h.appendChild(c3);
+  var pct = a.inr ? Math.min(100, a.rInr / a.inr * 100) : 0, ac = cssVar("--accent");
+  function cell(k, v, note, fill, col, cap){
+    var c = dEl("div"); c.appendChild(dEl("p","bz-k",k)); c.appendChild(dEl("p","bz-v",v)); c.appendChild(dEl("p","bz-n",note));
+    var m = dEl("div","bz-mb"), t = dEl("div","t"), i = dEl("i"); i.style.width = Math.max(2, Math.min(100, fill)) + "%"; i.style.background = col; t.appendChild(i); m.appendChild(t); m.appendChild(dEl("p","c",cap)); c.appendChild(m); h.appendChild(c);
+  }
   var net = scope.filter(function(r){ return !r.cancel; }).reduce(function(x, r){ return x + (r.net != null ? r.net : (r.inr != null ? r.inr - (r.log || 0) : 0)); }, 0);
-  var c4 = dEl("div"); c4.appendChild(dEl("p","bz-k","Net after logistics")); c4.appendChild(dEl("p","bz-v", inrC(net))); c4.appendChild(dEl("p","bz-n","logistics " + inrC(a.log))); h.appendChild(c4);
+  var mg = a.inr ? net / a.inr * 100 : 0;
+  cell("Received", inrC(a.rInr), "payments logged so far", pct, ac, Math.round(pct) + "% of earned");
+  cell("Still to receive", inrC(Math.max(0, a.inr - a.rInr)), "earned − received", 100 - pct, cssVar("--serious"), Math.round(100 - pct) + "% of earned");
+  cell("Net after logistics", inrC(net), "logistics " + inrC(a.log), mg, cssVar("--good"), Math.round(mg) + "% kept");
 }
 
 function bizSupplierBars(scope, a){
@@ -3181,11 +3196,19 @@ function bizSupplierBars(scope, a){
     var pc = a.inr ? x.v / a.inr * 100 : 0, b = dEl("button","bz-b"); b.type = "button"; b.title = cap1(x.t) + ": " + inrF(x.v);
     b.setAttribute("aria-pressed", biz.q.toLowerCase() === x.t ? "true" : "false");
     b.appendChild(dEl("span","nm", cap1(x.t))); var tr = dEl("span","tr"), i = dEl("i"); i.style.width = Math.max(2, pc) + "%"; tr.appendChild(i); b.appendChild(tr);
-    b.appendChild(dEl("span","pc", Math.round(pc) + "%"));
+    var pcs = dEl("span","pc", Math.round(pc) + "%"); pcs.appendChild(dEl("small", null, inrC(x.v))); b.appendChild(pcs);
     if(x.t !== "other") b.onclick = function(){ biz.q = x.t; $("bizQ").value = cap1(x.t); bizGoDeals(); };
     host.appendChild(b);
   });
   if(!top.length) host.appendChild(dEl("div","cap","Nothing to show."));
+}
+
+function bizMonStats(scope){
+  var h = $("bizMonStats"); h.innerHTML = ""; var mm = bizMonthly(scope); if(mm.length < 2){ h.hidden = true; return; } h.hidden = false;
+  var best = mm.reduce(function(x, y){ return y.inr > x.inr ? y : x; }), avg = mm.reduce(function(x, o){ return x + o.inr; }, 0) / mm.length, last = mm[mm.length - 1];
+  function box(k, v, n){ var d = dEl("div"); d.appendChild(dEl("p","k",k)); d.appendChild(dEl("p","v",v)); d.appendChild(dEl("p","n",n)); h.appendChild(d); }
+  box("Best month", inrC(best.inr), best.t); box("Average", inrC(avg), mm.length + " months");
+  var df = avg ? (last.inr - avg) / avg * 100 : 0; box("Latest", inrC(last.inr), (df >= 0 ? "+" : "\u2212") + Math.abs(Math.round(df)) + "% vs avg");
 }
 
 function bizCharts(scope, T){
@@ -3338,7 +3361,7 @@ function miniSpark(vals, col){
 function bizMonthly(scope){
   var m = {};
   scope.filter(function(r){ return !r.cancel && r.m.k; }).forEach(function(r){
-    var o = m[r.m.k] = m[r.m.k] || { k:r.m.k, inr:0, log:0, n:0, usd:0, q:0 };
+    var o = m[r.m.k] = m[r.m.k] || { k:r.m.k, t:r.m.t, inr:0, log:0, n:0, usd:0, q:0 };
     o.inr += r.inr || 0; o.log += r.log || 0; o.n++;
     if(r.qty > 0 && r.qty < 1000 && r.usd > 0 && !/%/.test(r.rate)){ o.usd += r.usd; o.q += r.qty; }
   });
@@ -3442,6 +3465,7 @@ function bizRender(){
   /* content */
   bizHero(scope, a, p, prevBlk ? prevBlk.t : "", inProgress, blk ? blk.t : "all years");
   bizSupplierBars(scope, a);
+  bizMonStats(scope);
   bizCash(scope, blk, inProgress, a, T);
   bizLogistics(scope, T);
   bizPerfAll(scope, a, p, prevBlk ? prevBlk.t : "", T);
