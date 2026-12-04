@@ -15,6 +15,7 @@ Shipment & claim tracking,tab.claims,Claims tab,free,
 Shipment & claim tracking,tab.cancelled,Cancelled tab,free,
 Business data,tab.business,Business tab (second Google Sheet),login,Read from its own sheet only after login
 Business data,business.charts,Business charts (month trend / supplier share / year on year / logistics),login,Only visible inside the Business tab
+Business data,business.forecast,Forecast cards (pipeline / cash outlook / year-end projection / target),login,Only visible inside the Business tab
 Business data,business.kpis,Business KPI cards (concentration / profitability / growth / collection),login,Only visible inside the Business tab
 Business data,business.expenses,Expense cards: logistics paid / due / pending,login,Only visible inside the Business tab
 Shipment & claim tracking,tracking.detail_panel,Detail panel (row click) with lot lines,free,
