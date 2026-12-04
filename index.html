@@ -213,6 +213,19 @@ body:not(.admin) .admin-only{display:none !important}
 .bz-yl{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--ink-2)}
 .bz-yl span{display:inline-flex;align-items:center;gap:6px}
 .bz-yl em{width:9px;height:9px;border-radius:3px;display:inline-block}
+.bz-ms4{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+.bz-qk{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--grid)}
+.bz-qk button{appearance:none;border:0;background:none;font:inherit;font-size:12.5px;color:var(--ink-2);padding:6px 11px;border-radius:9px;cursor:pointer}
+.bz-qk button[aria-pressed=true]{background:var(--surface);color:var(--ink);font-weight:620;box-shadow:var(--shadow)}
+.bz-qk button small{color:var(--muted);margin-left:5px;font-size:11.5px}
+#bizTbl td .bz-pill{margin:0;white-space:nowrap}
+#bizTbl td.db{background-repeat:no-repeat;background-size:100% 3px;background-position:0 calc(100% - 6px)}
+#bizTbl td .bz-pill{justify-self:start;width:fit-content}
+@media (max-width:760px){#bizTbl td.db{background-image:none!important}}
+#bizTbl td .sub{display:block;font-size:11.5px;color:var(--muted);margin-top:3px}
+#bizTbl td.cm{font-weight:620}
+#bizTbl tr.bz-x td{opacity:.5}
+#bizTbl td.bz-nm{font-weight:560}
 .bz-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
 .bz-two .bz-w{grid-column:span 2}
 .bz-p{padding:16px 18px}
@@ -261,6 +274,8 @@ body:not(.admin) .admin-only{display:none !important}
   .bz-strip>div{padding:14px 12px}
   .bz-strip>div:first-child{grid-column:1/-1;padding:16px 16px 12px}
   .bz-ms .v{font-size:16px}.bz-ms>div{padding:0 8px}
+  .bz-ms4{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 0}
+  .bz-ms4>div:nth-child(3){border-left:0;padding-left:0}
   .bz-strip>div:nth-child(2){border-left:0}
   .bz-strip>div:nth-child(n+2){border-top:1px solid var(--grid)}
   .bz-hv{font-size:38px}.bz-v{font-size:16px}
@@ -658,8 +673,10 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     </div>
 
     <div class="bz-view" data-v="deals" hidden>
+      <section class="card bz-p" id="cardDealStats"><div class="bz-ms bz-ms4" id="bizDealStats"></div></section>
       <div class="tools">
         <input type="search" id="bizQ" placeholder="Search supplier, buyer, status…" aria-label="Search business data">
+        <div class="bz-qk" id="bizQuick" role="group" aria-label="Deal status"></div>
         <span id="bizChip"></span>
         <div class="sp"></div>
         <span class="count" id="bizCount"></span>
@@ -3044,7 +3061,7 @@ function exportCsv(){
    own total cells; every figure on screen is added up from the transaction rows. */
 var BIZ_SHEET_ID = "1j2IOkMbAuTQjMmbwgRBM4bL7Ci6wTCykVpCfyjBhJZI", BIZ_GID = 0;
 var BC = { rFx:17, month:0, no:1, sup:2, buy:3, qty:4, rate:5, usd:6, fx:7, inr:8, log:9, stat:10, net:11, rUsd:14, rDate:15, rInr:16 };
-var biz = { rows:null, blocks:null, err:null, busy:false, q:"", fy:"", sort:null, exp:"", view:"summary" };
+var biz = { rows:null, blocks:null, err:null, busy:false, q:"", fy:"", sort:null, exp:"", st:"", view:"summary" };
 var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 function bn(c){                          /* a cell as a number, or null */
   if(!c || c.v == null) return null;
@@ -3477,18 +3494,28 @@ function bizRender(){
   var names = { paid:"Logistics paid", due:"Logistics due", pending:"Logistics pending" };
   if(biz.exp){ var c = el("span","bz-chip", names[biz.exp]), x = el("button", null, "×"); x.type = "button"; x.setAttribute("aria-label","Clear filter"); x.onclick = function(){ biz.exp = ""; bizRender(); }; c.appendChild(x); chip.appendChild(c); }
   var q = biz.q.trim().toLowerCase();
-  var rows = scope.filter(function(r){ return (!biz.exp || r.expS === biz.exp) && (!q || [r.sup, r.buy, r.stat, r.month, r.rate, r.no].join(" ").toLowerCase().indexOf(q) >= 0); });
+  var kindOf = function(r){ return r.cancel ? "cancel" : /^live/i.test(r.stat) ? "live" : "done"; };
+  var qk = $("bizQuick"); qk.innerHTML = "";
+  [ ["", "All"], ["live", "Live"], ["done", "Completed"], ["cancel", "Cancelled"] ].forEach(function(x){
+    var n = scope.filter(function(r){ return !x[0] || kindOf(r) === x[0]; }).length; if(x[0] && !n) return;
+    var b = el("button", null, x[1]); b.type = "button"; b.appendChild(el("small", null, String(n))); b.setAttribute("aria-pressed", (biz.st || "") === x[0] ? "true" : "false");
+    b.onclick = function(){ biz.st = x[0]; bizRender(); }; qk.appendChild(b);
+  });
+  var rows = scope.filter(function(r){ return (!biz.st || kindOf(r) === biz.st) && (!biz.exp || r.expS === biz.exp) && (!q || [r.sup, r.buy, r.stat, r.month, r.rate, r.no].join(" ").toLowerCase().indexOf(q) >= 0); });
   var cols = [
     { t:"Month", g:function(r){ return r.month; } },
     { t:"#", g:function(r){ return r.no; } },
-    { t:"Supplier", g:function(r){ return r.sup; } },
-    { t:"Buyer", g:function(r){ return r.buy; } },
+    { t:"Supplier", cls:"bz-nm", g:function(r){ return cap1(r.sup); } },
+    { t:"Buyer", g:function(r){ return cap1(r.buy); } },
     { t:"Qty (MT)", n:1, k:"qty", g:function(r){ return r.qty == null ? "" : r.qty.toLocaleString("en-US",{maximumFractionDigits:3}); } },
     { t:"Rate", g:function(r){ return r.rate; } },
     { t:"Commission $", n:1, k:"usd", g:function(r){ return usdF(r.usd); } },
-    { t:"Commission ₹", n:1, k:"inr", g:function(r){ return inrF(r.inr); } },
+    { t:"Commission ₹", n:1, k:"inr", cls:"cm", g:function(r){ return inrF(r.inr); }, r:function(td, r){ td.textContent = inrF(r.inr); if(r.inr > 0 && !r.cancel){ var w = Math.max(3, r.inr / maxInr * 100).toFixed(1) + "%"; td.style.backgroundImage = "linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent) " + w + ", transparent " + w + ")"; td.classList.add("db"); } } },
     { t:"Logistics ₹", n:1, k:"log", g:function(r){ return inrF(r.log); } },
-    { t:"Status", g:function(r){ return r.cancel ? "Cancelled" : r.stat; } },
+    { t:"Status", g:function(r){ return r.cancel ? "Cancelled" : r.stat; }, r:function(td, r){
+        var k = r.cancel ? ["na","Cancelled"] : r.expS === "paid" ? ["ok","\u2713 Paid"] : r.expS === "due" ? ["act","! Due"] : r.expS === "pending" ? ["watch", /^live/i.test(r.stat) ? "Live" : "Pending"] : ["na", r.stat || "\u2014"];
+        td.appendChild(dEl("span","bz-pill " + k[0], k[1]));
+        var raw = String(r.stat || "").trim(); if(raw && /\d/.test(raw) && !r.cancel) td.appendChild(dEl("span","sub", raw)); } },
     { t:"Net ₹", n:1, k:"net", g:function(r){ return inrF(r.net); } },
     { t:"Received $", n:1, k:"rUsd", g:function(r){ return usdF(r.rUsd); } },
     { t:"Received ₹", n:1, k:"rInr", g:function(r){ return inrF(r.rInr); } },
@@ -3500,6 +3527,14 @@ function bizRender(){
       if(u == null || u === "") return (w == null || w === "") ? 0 : 1; if(w == null || w === "") return -1;
       return (typeof u === "number" ? u - w : String(u).localeCompare(String(w), undefined, {numeric:true})) * d; }); }
   cnt.textContent = rows.length + " of " + scope.length + " deals";
+  var ds = $("bizDealStats"); ds.innerHTML = "";
+  var lv = rows.filter(function(r){ return !r.cancel; }), sm = function(f){ return lv.reduce(function(x, r){ return x + (f(r) || 0); }, 0); };
+  var maxInr = Math.max.apply(null, [1].concat(rows.map(function(r){ return r.inr || 0; })));
+  [ ["Deals", String(lv.length), rows.length - lv.length ? (rows.length - lv.length) + " cancelled not counted" : "shown below"],
+    ["Commission", inrC(sm(function(r){ return r.inr; })), usdF(sm(function(r){ return r.usd; }))],
+    ["Logistics", inrC(sm(function(r){ return r.log; })), "cost of these deals"],
+    ["Net", inrC(sm(function(r){ return r.net != null ? r.net : (r.inr || 0) - (r.log || 0); })), "after logistics"] ].forEach(function(x){
+    var d = dEl("div"); d.appendChild(dEl("p","k",x[0])); d.appendChild(dEl("p","v",x[1])); d.appendChild(dEl("p","n",x[2])); ds.appendChild(d); });
   var tr = el("tr");
   cols.forEach(function(c, j){
     var h = el("th", (c.n ? "num " : "") + "s"); h.appendChild(document.createTextNode(c.t));
@@ -3511,8 +3546,8 @@ function bizRender(){
   th.appendChild(tr);
   if(!rows.length){ var e = el("tr"), d2 = el("td","empty","Nothing matches this search."); d2.colSpan = cols.length; e.appendChild(d2); tb.appendChild(e); return; }
   rows.forEach(function(r){
-    var row_ = el("tr");
-    cols.forEach(function(c){ var td = el("td", c.n ? "num" : null, c.g(r)); td.setAttribute("data-l", c.t); row_.appendChild(td); });
+    var row_ = el("tr"); if(r.cancel) row_.className = "bz-x";
+    cols.forEach(function(c){ var td = el("td", (c.n ? "num " : "") + (c.cls || "")); if(c.r) c.r(td, r); else td.textContent = c.g(r); td.setAttribute("data-l", c.t); row_.appendChild(td); });
     tb.appendChild(row_);
   });
 }
