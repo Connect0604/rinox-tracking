@@ -125,6 +125,10 @@ body:not(.admin) .admin-only{display:none !important}
 .bizcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:8px}
 .bizcards .chart{margin-bottom:0}
 .bizstats .tile .val{font-size:22px}
+.bizh{margin:4px 0 8px;font-size:13px;font-weight:620;color:var(--ink-2)}
+.bizstats .tile.clk{cursor:pointer;text-align:left;font:inherit;color:inherit}
+.bizstats .tile.clk:hover{border-color:var(--accent)}
+.bizstats .tile.on{border-color:var(--accent);background:var(--accent-soft)}
 #bizFy{max-width:150px}
 #bizTbl tbody tr{cursor:default}
 #bizTbl tbody tr:hover{background:transparent}
@@ -469,6 +473,10 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <span class="count" id="bizCount"></span>
     </div>
     <div class="bizstats" id="bizStats"></div>
+    <div id="bizExpWrap" data-feat="business.expenses">
+      <h3 class="bizh">Expenses · logistics</h3>
+      <div class="bizstats" id="bizExp"></div>
+    </div>
     <div class="bizcards">
       <section class="card chart"><h2>Commission by supplier</h2><p class="cap" id="bizSupCap"></p><div class="bars" id="bizSup"></div></section>
       <section class="card chart"><h2>Commission by month</h2><p class="cap" id="bizMonCap"></p><div class="bars" id="bizMon"></div></section>
@@ -2852,7 +2860,7 @@ function exportCsv(){
    own total cells; every figure on screen is added up from the transaction rows. */
 var BIZ_SHEET_ID = "1j2IOkMbAuTQjMmbwgRBM4bL7Ci6wTCykVpCfyjBhJZI", BIZ_GID = 0;
 var BC = { month:0, no:1, sup:2, buy:3, qty:4, rate:5, usd:6, fx:7, inr:8, log:9, stat:10, net:11, rUsd:14, rDate:15, rInr:16 };
-var biz = { rows:null, blocks:null, err:null, busy:false, q:"", fy:"", sort:null };
+var biz = { rows:null, blocks:null, err:null, busy:false, q:"", fy:"", sort:null, exp:"" };
 var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 function bn(c){                          /* a cell as a number, or null */
   if(!c || c.v == null) return null;
@@ -2880,6 +2888,7 @@ function bizParse(t){
         rUsd:bn(c[BC.rUsd]), rDate:bt(c[BC.rDate]), rInr:bn(c[BC.rInr]), raised:bt(c[13]), blk:blocks.length - 1
       };
       r.cancel = /cancel/i.test(r.stat);
+      r.expS = (r.log > 0 && !r.cancel) ? (/^paid/i.test(r.stat) ? "paid" : /due/i.test(r.stat) ? "due" : "pending") : "";   /* logistics: paid / due / pending (LIVE or blank) */
       r.m = bizMonth(r);
       cur.rows.push(r); rows.push(r);
     } else if(!sup && (usd != null || inr != null) && cur) pending = true;   /* totals row ends the block */
@@ -2902,7 +2911,7 @@ function bizLoad(){
   }).catch(function(e){ biz.err = e.message || String(e); biz.rows = biz.rows || []; biz.blocks = biz.blocks || []; })
     .then(function(){ biz.busy = false; if(current().kind === "business") bizRender(); });
 }
-function bizClear(){ biz.rows = biz.blocks = null; biz.err = null; biz.q = ""; biz.fy = ""; biz.sort = null; $("bizQ").value = ""; ["bizHead","bizBody","bizStats","bizSup","bizMon"].forEach(function(i){ $(i).innerHTML = ""; }); $("bizCount").textContent = ""; $("bizNote").textContent = ""; }
+function bizClear(){ biz.rows = biz.blocks = null; biz.err = null; biz.q = ""; biz.fy = ""; biz.sort = null; biz.exp = ""; $("bizQ").value = ""; ["bizHead","bizBody","bizStats","bizSup","bizMon"].forEach(function(i){ $(i).innerHTML = ""; }); $("bizCount").textContent = ""; $("bizNote").textContent = ""; }
 function inrF(n){ return n == null ? "" : "₹" + Math.round(n).toLocaleString("en-IN"); }
 function usdF(n){ return n == null ? "" : "$" + n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function bizBars(host, items, fmt){
@@ -2919,7 +2928,7 @@ function bizTile(lbl, val, sub){
 }
 function bizRender(){
   var th = $("bizHead"), tb = $("bizBody"), cnt = $("bizCount");
-  th.innerHTML = ""; tb.innerHTML = ""; $("bizStats").innerHTML = "";
+  th.innerHTML = ""; tb.innerHTML = ""; $("bizStats").innerHTML = ""; $("bizExp").innerHTML = "";
   if(!feat("tab.business")) return;
   if(biz.rows == null){ cnt.textContent = ""; var l = el("tr"), ld = el("td","empty","Loading…"); ld.colSpan = 1; l.appendChild(ld); tb.appendChild(l); bizLoad(); return; }
   if(biz.err){ cnt.textContent = ""; var er = el("tr"), ed = el("td","empty","Could not load this sheet — " + biz.err); ed.colSpan = 1; er.appendChild(ed); tb.appendChild(er); return; }
@@ -2940,6 +2949,22 @@ function bizRender(){
   st.appendChild(bizTile("Commission received", inrF(rInr), usdF(rUsd) + " as recorded"));
   st.appendChild(bizTile("Still to receive", inrF(out), "earned − received"));
   st.appendChild(bizTile("Net after logistics", inrF(net), "logistics " + inrF(live.reduce(function(a, r){ return a + (r.log || 0); }, 0))));
+  /* expenses: logistics paid / due / pending; click a card to filter the table to those deals */
+  var ex = { paid:[0,0], due:[0,0], pending:[0,0] };
+  live.forEach(function(r){ if(r.expS){ ex[r.expS][0] += r.log; ex[r.expS][1]++; } });
+  var tot = ex.paid[0] + ex.due[0] + ex.pending[0], ec = $("bizExp");
+  function expTile(key, lbl, sub){
+    var t = bizTile(lbl, inrF(ex[key][0]), ex[key][1] + " deal" + (ex[key][1] === 1 ? "" : "s") + sub);
+    t.classList.add("clk"); if(biz.exp === key) t.classList.add("on");
+    t.setAttribute("role","button"); t.tabIndex = 0; t.setAttribute("aria-pressed", biz.exp === key ? "true" : "false");
+    function go(){ biz.exp = biz.exp === key ? "" : key; bizRender(); }
+    t.onclick = go; t.onkeydown = function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } };
+    return t;
+  }
+  ec.appendChild(bizTile("Logistics total", inrF(tot), ex.paid[1] + ex.due[1] + ex.pending[1] + " deals"));
+  ec.appendChild(expTile("paid", "Paid", " \u00b7 settled"));
+  ec.appendChild(expTile("due", "Due", " \u00b7 to pay now"));
+  ec.appendChild(expTile("pending", "Pending", " \u00b7 deal still live"));
   /* by supplier, by month (cancelled deals left out) */
   var bySup = {}, byMon = {};
   live.forEach(function(r){
@@ -2954,7 +2979,7 @@ function bizRender(){
   $("bizNote").textContent = "Added up from the transaction rows below. “Received” is whatever is entered in the sheet’s received columns, so a payment recorded against several deals may make the received / still-to-receive figures approximate.";
   /* table */
   var q = biz.q.trim().toLowerCase();
-  var rows = scope.filter(function(r){ return !q || [r.sup, r.buy, r.stat, r.month, r.rate, r.no].join(" ").toLowerCase().indexOf(q) >= 0; });
+  var rows = scope.filter(function(r){ return (!biz.exp || r.expS === biz.exp) && (!q || [r.sup, r.buy, r.stat, r.month, r.rate, r.no].join(" ").toLowerCase().indexOf(q) >= 0); });
   var cols = [
     { t:"Month", g:function(r){ return r.month; } },
     { t:"#", g:function(r){ return r.no; } },
