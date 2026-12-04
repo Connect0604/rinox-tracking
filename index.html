@@ -117,7 +117,15 @@ body{
 .cumbar[hidden]{display:none}
 .cumbar .sp{flex:1 1 auto}
 @media (max-width:760px){ td.selc{display:flex;justify-content:flex-end;padding-bottom:0} th.selc{display:none} }
-.authov{position:fixed;inset:0;z-index:300;background:var(--bg,#f7f7f5);display:flex;align-items:center;justify-content:center;padding:16px}
+.top #loginBtn{grid-area:login}
+body.locked .top{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand login"}
+body.locked .top > :not(.hbrand):not(#loginBtn):not(.topbar){display:none !important}
+body.locked .wrap > :not(header.top):not(.lockmsg){display:none !important}
+.lockmsg{text-align:center;padding:64px 16px;color:var(--muted)}
+.lockmsg[hidden]{display:none}
+.lockmsg h2{margin:0 0 6px;font-size:20px;color:var(--ink)}
+.lockmsg p{margin:0 0 16px}
+.authov{position:fixed;inset:0;z-index:300;background:rgba(11,11,11,.5);display:flex;align-items:center;justify-content:center;padding:16px}
 .authov[hidden]{display:none}
 .authbox{width:min(360px,100%);background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px 22px;
   box-shadow:0 10px 40px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:10px}
@@ -444,7 +452,13 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     </button>
     <button class="btn" id="refresh">Refresh</button>
     <a class="btn" id="sheetLink" target="_blank" rel="noopener">Open sheet ↗</a>
+    <button class="btn primary" id="loginBtn" type="button" hidden>Login</button>
   </header>
+  <div class="lockmsg" id="lockMsg" hidden>
+    <h2>Please log in</h2>
+    <p>Sign in to view shipments and payments.</p>
+    <button class="btn primary" id="loginBtn2" type="button">Login</button>
+  </div>
 
   <nav class="tabs" id="tabs" role="tablist"></nav>
 
@@ -613,14 +627,14 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <button type="submit" class="btn primary" id="dnPrintBtn">Print</button></div>
   </form>
 </div>
-<div class="authov" id="authOv" hidden>
+<div class="authov" id="authOv" hidden role="dialog" aria-modal="true" aria-labelledby="authT">
   <form class="authbox" id="authForm" autocomplete="on">
     <img src="assets/rinox-logo.jpg" alt="Rinox India">
-    <h3>Sign in</h3>
+    <h3 id="authT">Sign in</h3>
     <label>Username<input id="authUser" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
     <label>Password<input id="authPass" name="password" type="password" autocomplete="current-password" required></label>
     <div class="err" id="authErr" role="alert"></div>
-    <button class="btn primary" type="submit" id="authGo">Sign in</button>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" type="button" id="authCancel">Cancel</button><button class="btn primary" type="submit" id="authGo">Sign in</button></div>
   </form>
 </div>
 <div class="setov" id="setDlg" hidden role="dialog" aria-modal="true" aria-labelledby="setT">
@@ -2845,6 +2859,7 @@ $("ov").onclick = function(e){ if(e.target === this) closePanel(); };
 $("drillClose").onclick = function(){ $("cardDrill").hidden = true; };
 $("trendPeriod").onchange = function(){ state.trendPeriod = this.value; renderOverview(); };
 document.addEventListener("keydown", function(e){
+  if(e.key === "Escape" && !$("authOv").hidden){ closeLogin(); return; }
   if(e.key === "Escape" && !$("setDlg").hidden){ closeSettings(); return; }
   if(e.key === "Escape" && !$("dnDlg").hidden){ closeDnForm(); return; }
   if(e.key === "Escape" && !$("ov").hidden) closePanel();
@@ -2903,7 +2918,7 @@ $("authForm").onsubmit = function(e){
   sha256(AUTH_SALT + ":" + u + ":" + pw).then(function(h){
     if(AUTH_USERS.some(function(x){ return x.u === u && x.h === h; })){
       try{ localStorage.setItem(AUTH_KEY, JSON.stringify({ u:u, h:h, exp:Date.now() + AUTH_DAYS*86400000 })); }catch(x){}
-      $("authPass").value = ""; $("authOv").hidden = true; $("signOut").hidden = false; startApp();
+      $("authPass").value = ""; $("authOv").hidden = true; unlock();
     } else {
       authFails++; err.textContent = "Wrong username or password.";
       setTimeout(function(){ go.disabled = false; }, Math.min(5000, authFails * 800));
@@ -2913,8 +2928,18 @@ $("authForm").onsubmit = function(e){
   }).catch(function(x){ err.textContent = x.message; go.disabled = false; });
 };
 $("signOut").onclick = function(){ try{ localStorage.removeItem(AUTH_KEY); }catch(e){} location.reload(); };
-if(!AUTH_USERS.length || authSession()){ $("signOut").hidden = !AUTH_USERS.length; startApp(); }
-else { $("authOv").hidden = false; $("authUser").focus(); }
+function unlock(){
+  document.body.classList.remove("locked");
+  $("loginBtn").hidden = true; $("lockMsg").hidden = true; $("signOut").hidden = !AUTH_USERS.length;
+  startApp();
+}
+function openLogin(){ $("authErr").textContent = ""; $("authOv").hidden = false; $("authUser").focus(); }
+function closeLogin(){ $("authOv").hidden = true; }
+$("loginBtn").onclick = $("loginBtn2").onclick = openLogin;
+$("authCancel").onclick = closeLogin;
+$("authOv").onclick = function(e){ if(e.target === this) closeLogin(); };
+if(!AUTH_USERS.length || authSession()) unlock();
+else { document.body.classList.add("locked"); $("loginBtn").hidden = false; $("lockMsg").hidden = false; }
 
 /* PWA shell — registered last and best-effort: a failure here (e.g. running
    from file://, where service workers are unsupported) never blocks the app. */
