@@ -166,6 +166,10 @@ body:not(.admin) .admin-only{display:none !important}
 .bz-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
 .bz-two .bz-w{grid-column:span 2}
 .bz-p{padding:16px 18px}
+.bz-ch{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.bz-opt{display:inline-flex;gap:2px;padding:2px;background:var(--grid);border-radius:8px}
+.bz-opt button{appearance:none;border:0;background:none;font:inherit;font-size:12px;color:var(--ink-2);padding:4px 10px;border-radius:6px;cursor:pointer}
+.bz-opt button[aria-pressed=true]{background:var(--surface);color:var(--ink);font-weight:620;box-shadow:var(--shadow)}
 .bz-p h3{margin:0;font-size:14px;font-weight:620}
 .bz-p .cap{margin:2px 0 12px;font-size:12px;color:var(--muted)}
 .bz-r{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--grid)}
@@ -557,7 +561,8 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <section class="card bz-strip" id="bizHero"></section>
       <div class="bz-two">
         <section class="card bz-p bz-w" data-feat="business.charts">
-          <h3>Commission by month</h3><p class="cap">Commission and logistics, INR. Cancelled deals excluded.</p>
+          <div class="bz-ch"><div><h3>Commission by month</h3><p class="cap" id="bizMonCap">Commission and logistics, INR. Cancelled deals excluded.</p></div>
+            <div class="bz-opt" id="bizMonType" role="group" aria-label="Chart type"></div></div>
           <div class="cv h-trend"><canvas id="chBizMon"></canvas></div>
         </section>
         <section class="card bz-p bz-w" data-feat="business.charts">
@@ -3132,10 +3137,26 @@ function bizCharts(scope, T){
   var rad = { topLeft:4, topRight:4, bottomLeft:0, bottomRight:0 };
   var mo = {}; live.forEach(function(r){ var m = mo[r.m.k] = mo[r.m.k] || { t:r.m.t, k:r.m.k, c:0, l:0 }; m.c += r.inr || 0; m.l += r.log || 0; });
   var ms = Object.keys(mo).map(function(k){ return mo[k]; }).sort(function(a, b){ return a.k - b.k; });
-  makeChart("chBizMon", { type:"bar", data:{ labels:ms.map(function(m){ return m.t; }), datasets:[
-      { label:"Commission", data:ms.map(function(m){ return Math.round(m.c); }), backgroundColor:T.accent, borderRadius:rad, borderSkipped:"bottom", maxBarThickness:24 },
-      { label:"Logistics", data:ms.map(function(m){ return Math.round(m.l); }), backgroundColor:T.series2, borderRadius:rad, borderSkipped:"bottom", maxBarThickness:24 } ] },
-    options:{ maintainAspectRatio:false, scales:axis, interaction:{ mode:"index", intersect:false }, plugins:{ legend:legend, tooltip:{ callbacks:{ label:function(c){ return c.dataset.label + ": " + inrF(c.parsed.y); } } } } } });
+  /* chart type is a per-device choice: bars, line, area or running total */
+  var mt = ["bars","line","area","cum"].indexOf(settings.bizChart) >= 0 ? settings.bizChart : "bars";
+  var undated = ms.some(function(m){ return !m.k; });
+  if(mt !== "bars") ms = ms.filter(function(m){ return m.k; });   /* a trend line needs real months */
+  var labels = ms.map(function(m){ return m.t; });
+  var mtNames = { bars:"Bars", line:"Line", area:"Area", cum:"Running total" }, sw = $("bizMonType"); sw.innerHTML = "";
+  Object.keys(mtNames).forEach(function(k){ var bt_ = el("button", null, mtNames[k]); bt_.type = "button"; bt_.setAttribute("aria-pressed", k === mt ? "true" : "false");
+    bt_.onclick = function(){ settings.bizChart = k; saveSettings(); bizRender(); }; sw.appendChild(bt_); });
+  $("bizMonCap").textContent = (mt === "cum" ? "Commission added up month by month, INR. Cancelled deals excluded." : "Commission and logistics, INR. Cancelled deals excluded.") + (undated && mt !== "bars" ? " Deals with no date are left out." : "");
+  var cfg, opts = { maintainAspectRatio:false, scales:axis, interaction:{ mode:"index", intersect:false }, plugins:{ legend:legend, tooltip:{ callbacks:{ label:function(c){ return c.dataset.label + ": " + inrF(c.parsed.y); } } } } };
+  function wash(col){ return col + "1a"; }           /* ~10% area wash of a #rrggbb colour */
+  function lineSet(label, data, col, fill){ return { label:label, data:data, borderColor:col, backgroundColor:wash(col), borderWidth:2, pointRadius:4, pointHoverRadius:5, pointBackgroundColor:col, pointBorderColor:T.surface, pointBorderWidth:2, tension:.2, fill:fill }; }
+  var cm = ms.map(function(m){ return Math.round(m.c); }), lg = ms.map(function(m){ return Math.round(m.l); });
+  if(mt === "bars") cfg = { type:"bar", data:{ labels:labels, datasets:[
+      { label:"Commission", data:cm, backgroundColor:T.accent, borderRadius:rad, borderSkipped:"bottom", maxBarThickness:24 },
+      { label:"Logistics", data:lg, backgroundColor:T.series2, borderRadius:rad, borderSkipped:"bottom", maxBarThickness:24 } ] }, options:opts };
+  else if(mt === "cum"){ var run = 0, cs = cm.map(function(v){ run += v; return run; });
+    cfg = { type:"line", data:{ labels:labels, datasets:[ lineSet("Commission (running total)", cs, T.accent, true) ] }, options:opts }; }
+  else cfg = { type:"line", data:{ labels:labels, datasets:[ lineSet("Commission", cm, T.accent, mt === "area"), lineSet("Logistics", lg, T.series2, mt === "area") ] }, options:opts };
+  makeChart("chBizMon", cfg);
   var yoy = biz.blocks.slice(-3); $("cardBizYoy").hidden = yoy.length < 2;
   if(yoy.length >= 2){
     var cols = [T.border, T.series2, T.accent];
