@@ -125,6 +125,10 @@ body:not(.admin) .admin-only{display:none !important}
 .bizcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:8px}
 .bizcards .chart{margin-bottom:0}
 .bizstats .tile .val{font-size:22px}
+.bizh2{margin:10px 0 6px;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.bizstats .tile .sub .up{color:var(--good-ink);font-weight:600}
+.bizstats .tile .sub .dn{color:var(--critical-ink);font-weight:600}
+.bizstats .tile .sub .warn{color:var(--serious,#b45309);font-weight:600}
 .bizh{margin:4px 0 8px;font-size:13px;font-weight:620;color:var(--ink-2)}
 .bizstats .tile.clk{cursor:pointer;text-align:left;font:inherit;color:inherit}
 .bizstats .tile.clk:hover{border-color:var(--accent)}
@@ -476,6 +480,19 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <div id="bizExpWrap" data-feat="business.expenses">
       <h3 class="bizh">Expenses · logistics</h3>
       <div class="bizstats" id="bizExp"></div>
+    </div>
+    <div id="bizKpiWrap" data-feat="business.kpis">
+      <h3 class="bizh">Business KPIs</h3>
+      <div id="bizKpi"></div>
+    </div>
+    <div id="bizChartWrap" data-feat="business.charts">
+      <h3 class="bizh">Business charts</h3>
+      <div class="bizcards">
+        <section class="card chart"><h2>Commission vs logistics by month</h2><p class="cap">INR, cancelled deals excluded</p><div class="cv h-bar"><canvas id="chBizMon"></canvas></div></section>
+        <section class="card chart"><h2>Supplier share</h2><p class="cap">Share of commission — click a slice to filter the table</p><div class="cv h-donut"><canvas id="chBizSup"></canvas></div></section>
+        <section class="card chart" id="cardBizYoy"><h2>Year on year</h2><p class="cap">Commission, logistics and received, INR</p><div class="cv h-bar"><canvas id="chBizYoy"></canvas></div></section>
+        <section class="card chart"><h2>Logistics payments</h2><p class="cap">Paid, due and pending — click a slice to filter the table</p><div class="cv h-donut"><canvas id="chBizExp"></canvas></div></section>
+      </div>
     </div>
     <div class="bizcards">
       <section class="card chart"><h2>Commission by supplier</h2><p class="cap" id="bizSupCap"></p><div class="bars" id="bizSup"></div></section>
@@ -2859,7 +2876,7 @@ function exportCsv(){
    and starts the next financial-year block. Nothing is read from the sheet's
    own total cells; every figure on screen is added up from the transaction rows. */
 var BIZ_SHEET_ID = "1j2IOkMbAuTQjMmbwgRBM4bL7Ci6wTCykVpCfyjBhJZI", BIZ_GID = 0;
-var BC = { month:0, no:1, sup:2, buy:3, qty:4, rate:5, usd:6, fx:7, inr:8, log:9, stat:10, net:11, rUsd:14, rDate:15, rInr:16 };
+var BC = { rFx:17, month:0, no:1, sup:2, buy:3, qty:4, rate:5, usd:6, fx:7, inr:8, log:9, stat:10, net:11, rUsd:14, rDate:15, rInr:16 };
 var biz = { rows:null, blocks:null, err:null, busy:false, q:"", fy:"", sort:null, exp:"" };
 var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 function bn(c){                          /* a cell as a number, or null */
@@ -2885,7 +2902,7 @@ function bizParse(t){
       var r = {
         month:bt(c[BC.month]), no:bt(c[BC.no]), sup:sup, buy:bt(c[BC.buy]), qty:qty, rate:bt(c[BC.rate]),
         usd:usd, fx:bn(c[BC.fx]), inr:inr, log:bn(c[BC.log]), stat:bt(c[BC.stat]), net:bn(c[BC.net]),
-        rUsd:bn(c[BC.rUsd]), rDate:bt(c[BC.rDate]), rInr:bn(c[BC.rInr]), raised:bt(c[13]), blk:blocks.length - 1
+        rUsd:bn(c[BC.rUsd]), rDate:bt(c[BC.rDate]), rInr:bn(c[BC.rInr]), rFx:bn(c[BC.rFx]), raised:bt(c[13]), blk:blocks.length - 1
       };
       r.cancel = /cancel/i.test(r.stat);
       r.expS = (r.log > 0 && !r.cancel) ? (/^paid/i.test(r.stat) ? "paid" : /due/i.test(r.stat) ? "due" : "pending") : "";   /* logistics: paid / due / pending (LIVE or blank) */
@@ -2911,7 +2928,7 @@ function bizLoad(){
   }).catch(function(e){ biz.err = e.message || String(e); biz.rows = biz.rows || []; biz.blocks = biz.blocks || []; })
     .then(function(){ biz.busy = false; if(current().kind === "business") bizRender(); });
 }
-function bizClear(){ biz.rows = biz.blocks = null; biz.err = null; biz.q = ""; biz.fy = ""; biz.sort = null; biz.exp = ""; $("bizQ").value = ""; ["bizHead","bizBody","bizStats","bizSup","bizMon"].forEach(function(i){ $(i).innerHTML = ""; }); $("bizCount").textContent = ""; $("bizNote").textContent = ""; }
+function bizClear(){ ["chBizMon","chBizSup","chBizYoy","chBizExp"].forEach(function(i){ if(charts[i]){ charts[i].destroy(); delete charts[i]; } }); biz.rows = biz.blocks = null; biz.err = null; biz.q = ""; biz.fy = ""; biz.sort = null; biz.exp = ""; $("bizQ").value = ""; ["bizHead","bizBody","bizStats","bizSup","bizMon","bizExp","bizKpi"].forEach(function(i){ $(i).innerHTML = ""; }); $("bizCount").textContent = ""; $("bizNote").textContent = ""; }
 function inrF(n){ return n == null ? "" : "₹" + Math.round(n).toLocaleString("en-IN"); }
 function usdF(n){ return n == null ? "" : "$" + n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function bizBars(host, items, fmt){
@@ -2923,12 +2940,110 @@ function bizBars(host, items, fmt){
   });
   if(!items.length) host.appendChild(el("div","cap","Nothing to show."));
 }
-function bizTile(lbl, val, sub){
-  var t = el("div","card tile"); t.appendChild(el("p","lbl",lbl)); t.appendChild(el("p","val",val)); if(sub) t.appendChild(el("p","sub",sub)); return t;
+function bizTile(lbl, val, sub, delta){
+  var t = el("div","card tile"); t.appendChild(el("p","lbl",lbl)); t.appendChild(el("p","val",val));
+  if(sub || delta){ var p = el("p","sub", sub || ""); if(delta){ if(sub) p.appendChild(document.createTextNode(" \u00b7 ")); p.appendChild(el("span", delta.c, delta.t)); } t.appendChild(p); }
+  return t;
+}
+/* change vs the previous year: \u25b2/\u25bc with colour (higherGood=false for costs) */
+function bizDelta(cur, prev, higherGood, suffix, pts){
+  if(prev == null || cur == null || (!pts && !prev)) return null;
+  var d = pts ? cur - prev : (cur - prev) / Math.abs(prev) * 100;
+  if(Math.abs(d) < 0.05) return { t:"\u25ac unchanged " + suffix, c:"" };
+  var good = (d > 0) === higherGood;
+  return { t:(d > 0 ? "\u25b2 +" : "\u25bc \u2212") + Math.abs(d).toFixed(1) + (pts ? " pts" : "%") + " " + suffix, c:good ? "up" : "dn" };
+}
+function bizStatsOf(scope){                /* the figures every KPI is built from (cancelled deals kept apart) */
+  var live = scope.filter(function(r){ return !r.cancel; }), canc = scope.filter(function(r){ return r.cancel; });
+  function sum(a, k){ return a.reduce(function(x, r){ return x + (r[k] || 0); }, 0); }
+  var inr = sum(live, "inr"), o = { n:live.length, inr:inr, usd:sum(live, "usd"), log:sum(live, "log"), rInr:sum(live, "rInr") };
+  var by = function(keyf){ var m = {}; live.forEach(function(r){ var k = keyf(r); m[k] = (m[k] || 0) + (r.inr || 0); });
+    return Object.keys(m).map(function(k){ return { t:k, v:m[k] }; }).sort(function(a, b){ return b.v - a.v; }); };
+  o.sup = by(function(r){ return r.sup.toLowerCase(); });
+  o.buy = by(function(r){ var w = r.buy.replace(/^\([^)]*\)/, "").trim().toLowerCase().split(/[\s\-]+/); return w[0].length > 2 ? w[0] : w.slice(0, 2).join(" "); });
+  var mt = live.filter(function(r){ return r.qty > 0 && r.qty < 1000 && r.usd > 0 && !/%/.test(r.rate); });
+  o.perMt = sum(mt, "qty") ? sum(mt, "usd") / sum(mt, "qty") : null;
+  var fx = live.filter(function(r){ return r.fx && r.rFx && r.rUsd; });
+  o.fxGain = fx.reduce(function(a, r){ return a + (r.rFx - r.fx) * r.rUsd; }, 0); o.fxN = fx.length;
+  o.cancN = canc.length; o.cancUsd = sum(canc, "usd"); o.cancInr = canc.reduce(function(a, r){ return a + (r.usd || 0) * (r.fx || 0); }, 0);
+  return o;
+}
+function inrC(n){ var a = Math.abs(n), s = n < 0 ? "-\u20b9" : "\u20b9";
+  if(a >= 1e7) return s + (a/1e7).toFixed(2).replace(/\.?0+$/, "") + "Cr"; if(a >= 1e5) return s + (a/1e5).toFixed(a >= 1e6 ? 1 : 2).replace(/\.?0+$/, "") + "L";
+  if(a >= 1e3) return s + (a/1e3).toFixed(1).replace(/\.0$/, "") + "K"; return s + Math.round(a); }
+function bizCharts(scope, bi){
+  var T = chartTheme(), live = scope.filter(function(r){ return !r.cancel; });
+  var axis = { x:{ ticks:{color:T.muted,font:{size:11}}, grid:{display:false} },
+               y:{ ticks:{color:T.muted,font:{size:11},callback:function(v){ return inrC(v); }}, grid:{color:T.grid} } };
+  var legend = { position:"top", align:"end", labels:{color:T.ink2,boxWidth:10,boxHeight:10,usePointStyle:true,pointStyle:"rectRounded",font:{size:12}} };
+  var legendB = { position:"bottom", labels:{color:T.ink2,boxWidth:10,boxHeight:10,usePointStyle:true,pointStyle:"circle",font:{size:11.5},padding:10} };
+  /* 1. commission vs logistics by month */
+  var mo = {}; live.forEach(function(r){ var m = mo[r.m.k] = mo[r.m.k] || { t:r.m.t, k:r.m.k, c:0, l:0 }; m.c += r.inr || 0; m.l += r.log || 0; });
+  var ms = Object.keys(mo).map(function(k){ return mo[k]; }).sort(function(a, b){ return a.k - b.k; });
+  makeChart("chBizMon", { type:"bar", data:{ labels:ms.map(function(m){ return m.t; }), datasets:[
+      { label:"Commission", data:ms.map(function(m){ return Math.round(m.c); }), backgroundColor:T.accent, borderRadius:3 },
+      { label:"Logistics", data:ms.map(function(m){ return Math.round(m.l); }), backgroundColor:T.serious, borderRadius:3 } ] },
+    options:{ maintainAspectRatio:false, scales:axis, plugins:{ legend:legend, tooltip:{ callbacks:{ label:function(c){ return c.dataset.label + ": " + inrF(c.parsed.y); } } } } } });
+  /* 2. supplier share (top 5 + other) */
+  var sup = {}; live.forEach(function(r){ var k = r.sup; sup[k] = (sup[k] || 0) + (r.inr || 0); });
+  var sl = Object.keys(sup).map(function(k){ return { t:k, v:sup[k] }; }).sort(function(a, b){ return b.v - a.v; });
+  var top = sl.slice(0, 5), rest = sl.slice(5).reduce(function(x, y){ return x + y.v; }, 0); if(rest) top.push({ t:"Other", v:rest });
+  var pal = [T.accent, T.series2, T.good, T.serious, T.critical, T.border];
+  makeChart("chBizSup", { type:"doughnut", data:{ labels:top.map(function(x){ return x.t; }), datasets:[{ data:top.map(function(x){ return Math.round(x.v); }), backgroundColor:pal, borderColor:T.surface, borderWidth:2 }] },
+    options:{ maintainAspectRatio:false, cutout:"62%", onHover:pointerHover,
+      onClick:function(evt, els){ if(!els.length) return; var t = top[els[0].index].t; if(t === "Other") return; biz.q = t; $("bizQ").value = t; bizRender(); },
+      plugins:{ legend:legendB, tooltip:{ callbacks:{ label:function(c){ var tot = top.reduce(function(a, x){ return a + x.v; }, 0); return c.label + ": " + inrF(c.parsed) + " (" + Math.round(c.parsed / tot * 100) + "%)"; } } } } } });
+  /* 3. year on year (all years, whatever is selected) */
+  var yoy = biz.blocks.slice(-3);
+  $("cardBizYoy").hidden = yoy.length < 2;
+  if(yoy.length >= 2){
+    var cols = [T.series2, T.accent, T.good];
+    makeChart("chBizYoy", { type:"bar", data:{ labels:["Commission","Logistics","Received"], datasets:yoy.map(function(b, i){
+        var L = b.rows.filter(function(r){ return !r.cancel; }), sm = function(k){ return Math.round(L.reduce(function(a, r){ return a + (r[k] || 0); }, 0)); };
+        return { label:b.t, data:[sm("inr"), sm("log"), sm("rInr")], backgroundColor:cols[i + (3 - yoy.length)], borderRadius:3 }; }) },
+      options:{ maintainAspectRatio:false, scales:axis, plugins:{ legend:legend, tooltip:{ callbacks:{ label:function(c){ return c.dataset.label + ": " + inrF(c.parsed.y); } } } } } });
+  }
+  /* 4. logistics payments */
+  var ex = { paid:0, due:0, pending:0 }; live.forEach(function(r){ if(r.expS) ex[r.expS] += r.log; });
+  var keys = ["paid","due","pending"], names = { paid:"Paid", due:"Due", pending:"Pending" };
+  makeChart("chBizExp", { type:"doughnut", data:{ labels:keys.map(function(k){ return names[k]; }), datasets:[{ data:keys.map(function(k){ return ex[k]; }), backgroundColor:[T.good, T.critical, T.series2], borderColor:T.surface, borderWidth:2 }] },
+    options:{ maintainAspectRatio:false, cutout:"62%", onHover:pointerHover,
+      onClick:function(evt, els){ if(!els.length) return; var k = keys[els[0].index]; biz.exp = biz.exp === k ? "" : k; bizRender(); },
+      plugins:{ legend:legendB, tooltip:{ callbacks:{ label:function(c){ return c.label + ": " + inrF(c.parsed); } } } } } });
+}
+function bizKpis(scope, prevScope, prevLabel, inProgress){
+  var host = $("bizKpi"); host.innerHTML = "";
+  var a = bizStatsOf(scope), p = prevScope ? bizStatsOf(prevScope) : null, vs = p ? "vs " + prevLabel : "";
+  function group(title, tiles){ host.appendChild(el("div","bizh2",title)); var g = el("div","bizstats"); tiles.forEach(function(t){ g.appendChild(t); }); host.appendChild(g); }
+  function pct(x){ return a.inr ? Math.round(x / a.inr * 100) : 0; }
+  var s1 = a.sup[0], b1 = a.buy[0], top3 = a.sup.slice(0, 3).reduce(function(x, y){ return x + y.v; }, 0);
+  function flag(v){ return v > 50 ? { t:"high \u2014 depends on one", c:"warn" } : null; }
+  group("Concentration risk", [
+    bizTile("Top supplier", s1 ? pct(s1.v) + "%" : "\u2014", s1 ? s1.t.replace(/\b\w/g, function(c){ return c.toUpperCase(); }) : "", s1 ? flag(pct(s1.v)) : null),
+    bizTile("Top 3 suppliers", pct(top3) + "%", "of commission"),
+    bizTile("Top buyer", b1 ? pct(b1.v) + "%" : "\u2014", b1 ? b1.t.replace(/\b\w/g, function(c){ return c.toUpperCase(); }) + " \u00b7 " + a.buy.length + " buyers" : "", b1 ? flag(pct(b1.v)) : null)
+  ]);
+  var lp = a.inr ? a.log / a.inr * 100 : null, lpp = p && p.inr ? p.log / p.inr * 100 : null;
+  var ad = a.n ? a.inr / a.n : null, adp = p && p.n ? p.inr / p.n : null;
+  group("Profitability", [
+    bizTile("Logistics cost", lp == null ? "\u2014" : lp.toFixed(1) + "%", "of commission", lp != null && lpp != null ? bizDelta(lp, lpp, false, vs, true) : null),
+    bizTile("Average deal", ad == null ? "\u2014" : inrF(ad), "commission per deal", bizDelta(ad, adp, true, vs)),
+    bizTile("Commission per MT", a.perMt == null ? "\u2014" : usdF(a.perMt), "per tonne shipped", bizDelta(a.perMt, p && p.perMt, true, vs))
+  ]);
+  group("Growth", [
+    bizTile("Commission", inrF(a.inr), p ? "was " + inrF(p.inr) + " " + prevLabel + (inProgress ? " \u00b7 year in progress" : "") : (inProgress ? "year in progress" : ""), p ? bizDelta(a.inr, p.inr, true, "") : null),
+    bizTile("Deals", String(a.n), p ? "was " + p.n + " " + prevLabel : "", p ? bizDelta(a.n, p.n, true, "") : null)
+  ]);
+  var ce = a.inr ? a.rInr / a.inr * 100 : null;
+  group("Collection, currency and cancellations", [
+    bizTile("Collected so far", ce == null ? "\u2014" : Math.min(ce, 999).toFixed(0) + "%", "of commission earned \u00b7 indicative"),
+    bizTile("Currency gain / loss", a.fxN ? (a.fxGain >= 0 ? "+" : "\u2212") + inrF(Math.abs(a.fxGain)) : "\u2014", a.fxN ? "realised vs booked rate \u00b7 " + a.fxN + " deals" : "no deals with both rates"),
+    bizTile("Lost to cancellations", a.cancN ? usdF(a.cancUsd) : "None", a.cancN ? a.cancN + " cancelled deal" + (a.cancN > 1 ? "s" : "") + " (about " + inrF(a.cancInr) + ")" : "no cancelled deals")
+  ]);
 }
 function bizRender(){
   var th = $("bizHead"), tb = $("bizBody"), cnt = $("bizCount");
-  th.innerHTML = ""; tb.innerHTML = ""; $("bizStats").innerHTML = ""; $("bizExp").innerHTML = "";
+  th.innerHTML = ""; tb.innerHTML = ""; $("bizStats").innerHTML = ""; $("bizExp").innerHTML = ""; $("bizKpi").innerHTML = "";
   if(!feat("tab.business")) return;
   if(biz.rows == null){ cnt.textContent = ""; var l = el("tr"), ld = el("td","empty","Loading…"); ld.colSpan = 1; l.appendChild(ld); tb.appendChild(l); bizLoad(); return; }
   if(biz.err){ cnt.textContent = ""; var er = el("tr"), ed = el("td","empty","Could not load this sheet — " + biz.err); ed.colSpan = 1; er.appendChild(ed); tb.appendChild(er); return; }
@@ -2949,6 +3064,9 @@ function bizRender(){
   st.appendChild(bizTile("Commission received", inrF(rInr), usdF(rUsd) + " as recorded"));
   st.appendChild(bizTile("Still to receive", inrF(out), "earned − received"));
   st.appendChild(bizTile("Net after logistics", inrF(net), "logistics " + inrF(live.reduce(function(a, r){ return a + (r.log || 0); }, 0))));
+  var bi = biz.fy === "all" ? -1 : +biz.fy, nowD = new Date(), curFy = nowD.getMonth() >= 3 ? nowD.getFullYear() : nowD.getFullYear() - 1;
+  bizCharts(scope, bi);
+  bizKpis(scope, bi > 0 ? biz.blocks[bi - 1].rows : null, bi > 0 ? biz.blocks[bi - 1].t : "", bi >= 0 && biz.blocks[bi].y === curFy);
   /* expenses: logistics paid / due / pending; click a card to filter the table to those deals */
   var ex = { paid:[0,0], due:[0,0], pending:[0,0] };
   live.forEach(function(r){ if(r.expS){ ex[r.expS][0] += r.log; ex[r.expS][1]++; } });
@@ -3082,7 +3200,7 @@ window.addEventListener("hashchange", function(){
 });
 if(window.matchMedia){
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function(){
-    if(current().kind === "overview") renderOverview();
+    if(current().kind === "overview") renderOverview(); else if(current().kind === "business") bizRender();
   });
 }
 
