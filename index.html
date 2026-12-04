@@ -109,6 +109,14 @@ body{
   transition:background .12s ease,border-color .12s ease,transform .12s ease;
 }
 .btn[hidden]{display:none !important}
+.selc{width:34px;text-align:center}
+.selc input{accent-color:var(--accent);width:16px;height:16px;cursor:pointer}
+.selc input:disabled{cursor:not-allowed;opacity:.35}
+.cumbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:9px 12px;background:var(--accent-soft);
+  border:1px solid var(--border);border-radius:10px;font-size:13px}
+.cumbar[hidden]{display:none}
+.cumbar .sp{flex:1 1 auto}
+@media (max-width:760px){ td.selc{display:flex;justify-content:flex-end;padding-bottom:0} th.selc{display:none} }
 .btn.icon{padding:7px 9px}
 .btn.icon svg{display:block}
 .setov{position:fixed;inset:0;background:rgba(11,11,11,.5);display:flex;align-items:center;
@@ -548,6 +556,11 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <button class="btn" id="csv">Export CSV</button>
   </div>
 
+  <div class="cumbar" id="cumBar" hidden>
+    <span id="cumTxt"></span><div class="sp"></div>
+    <button class="btn" id="cumClear" type="button">Clear</button>
+    <button class="btn primary" id="cumPrint" type="button">Print combined note</button>
+  </div>
   <div class="tablewrap" id="tableWrapEl"><table id="tbl"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
 
   <div class="foot">
@@ -600,6 +613,9 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <div><b>Market rate</b><span>Daily market rate with the change from the previous day. Updated once a day.</span></div></label>
     <label class="opt"><input type="radio" name="fxView" value="official">
       <div><b>Official rate</b><span>Central-bank reference rate (FBIL, or ECB when FBIL is behind), with the change from the previous working day.</span></div></label>
+    <h4>Commission notes</h4>
+    <label class="opt"><input type="checkbox" id="setCum">
+      <div><b>Allow cumulative print</b><span>On the Completed tab, tick several shipments of the same supplier and print them together as one commission note with a grand total.</span></div></label>
     <div class="acts"><button type="button" class="btn primary" id="setClose">Done</button></div>
   </div>
 </div>
@@ -2105,7 +2121,10 @@ function renderTable(){
   var cols = columns(), rows = filtered(), tb = $("tbody"), th = $("thead");
   th.innerHTML = ""; tb.innerHTML = "";
 
+  var cum = cumOn();
+  if(!cum) cumSel = [];
   var tr = el("tr");
+  if(cum){ var sh = el("th","selc"); sh.setAttribute("aria-label","Select"); tr.appendChild(sh); }
   var s = state.sort[state.tab];
   cols.forEach(function(c){
     var h = el("th", (c.num?"num ":"") + (c.sort?"s":""));
@@ -2144,6 +2163,14 @@ function renderTable(){
   rows.forEach(function(r){
     var row = el("tr");
     row.tabIndex = 0;
+    if(cum){
+      var sd = el("td","selc"), cb = document.createElement("input");
+      cb.type = "checkbox"; cb.setAttribute("aria-label","Include in combined note");
+      cb.checked = cumSel.indexOf(r) >= 0; cb._rec = r;
+      cb.onclick = function(e){ e.stopPropagation(); cumToggle(r, cb.checked); };
+      sd.onclick = function(e){ e.stopPropagation(); };
+      sd.appendChild(cb); row.appendChild(sd);
+    }
     cols.forEach(function(c){
       var td = el("td", c.num ? "num" : null);
       td.setAttribute("data-l", c.t);
@@ -2155,7 +2182,35 @@ function renderTable(){
       if(e.key === "Enter" || e.key === " "){ e.preventDefault(); openPanel(r); } };
     tb.appendChild(row);
   });
+  cumRefresh();
 }
+
+/* ---- cumulative print: tick shipments of one supplier, print one note ---- */
+var cumSel = [];
+function cumOn(){ return !!settings.cum && state.tab === "completed"; }
+function cumToggle(r, on){
+  var i = cumSel.indexOf(r);
+  if(on && i < 0) cumSel.push(r); else if(!on && i >= 0) cumSel.splice(i, 1);
+  cumRefresh();
+}
+function cumRefresh(){
+  var on = cumOn(), bar = $("cumBar");
+  cumSel = cumSel.filter(function(r){ return recs(state.tab).indexOf(r) >= 0; });
+  var sup = cumSel.length ? norm(v(cumSel[0],"supplier")) : null;
+  document.querySelectorAll("#tbody input[type=checkbox]").forEach(function(cb){
+    var other = sup != null && norm(v(cb._rec,"supplier")) !== sup;
+    cb.disabled = other && !cb.checked;
+    cb.title = cb.disabled ? "A combined note is for one supplier at a time" : "";
+  });
+  bar.hidden = !on || !cumSel.length;
+  if(!bar.hidden) $("cumTxt").textContent = cumSel.length + " shipment" + (cumSel.length > 1 ? "s" : "") + " selected \u00b7 " + v(cumSel[0],"supplier");
+}
+$("cumClear").onclick = function(){ cumSel = []; renderTable(); };
+$("cumPrint").onclick = function(){
+  if(!cumSel.length) return;
+  dnRec = cumSel[0]; dnRecs = cumSel.slice();
+  openDnForm(dnRec);
+};
 
 /* ============================ detail panel ============================ */
 var lastFocus = null;
@@ -2306,7 +2361,7 @@ function closePanel(){
    printed from assets/ (set DN_SIGNATURE to "" to leave a blank space). */
 var DN_PARTY_KEY = "rinox_dn_party_v1", DN_LAST_KEY = "rinox_dn_last_v1";
 var DN_SIGNATURE = "assets/rinox-signature.jpg";   /* set to "" to print a blank signing space instead */
-var dnRec = null, dnImgs = null;
+var dnRec = null, dnRecs = [], dnImgs = null;   /* dnRecs = the shipments on the note (1, or several when cumulative) */
 /* Created once and kept, so by the time the form is submitted they are
    already loaded and print() can run straight from the tap. */
 function preloadDnImgs(){
@@ -2368,7 +2423,8 @@ function openDnForm(rec){
   $("dnAddr").value = party.addr || "";
   $("dnTax").value = party.tax || "";
   $("dnRate").value = (v(rec,"commRate") || "").replace(/[^0-9.]/g,"");
-  var oa = rec.sum.otherAmt; if(oa == null) oa = num2(v(rec,"otherAmt"));
+  var oa = null;
+  (dnRecs.length ? dnRecs : [rec]).forEach(function(x){ var n = x.sum.otherAmt; if(n == null) n = num2(v(x,"otherAmt")); if(n != null) oa = (oa||0) + n; });
   $("dnOther").value = oa != null ? oa : "";
   $("dnOtherD").value = v(rec,"otherDesc") || "";
   $("dnDlg").hidden = false;
@@ -2376,25 +2432,28 @@ function openDnForm(rec){
 }
 function closeDnForm(){ $("dnDlg").hidden = true; }
 
-function buildDnLines(rec, rate){
-  var multi = rec.lotRows && rec.lines >= 1 && rec.lotRows.length > 1;
-  var src = multi ? rec.lotRows : [null];
-  return src.map(function(lr){
-    var qty = lr ? num2(lr.shippedQty) : rec.sum.shippedQty;
-    var val = lr ? num2(lr.invoiceValue) : rec.sum.invoiceValue;
-    return {
-      contract: v(rec,"contractNo"), buyer: v(rec,"buyer"),
-      material: (lr && lr.material) || v(rec,"material"),
-      qty: qty == null ? null : qty, val: val == null ? null : val,
-      invoice: (lr && lr.invoice) || v(rec,"invoice"),
-      comm: (qty != null && rate != null) ? r2(qty*rate) : null
-    };
+function buildDnLines(recs, rate){
+  var out = [];
+  recs.forEach(function(rec){
+    var multi = rec.lotRows && rec.lines >= 1 && rec.lotRows.length > 1;
+    (multi ? rec.lotRows : [null]).forEach(function(lr){
+      var qty = lr ? num2(lr.shippedQty) : rec.sum.shippedQty;
+      var val = lr ? num2(lr.invoiceValue) : rec.sum.invoiceValue;
+      out.push({
+        contract: v(rec,"contractNo"), buyer: v(rec,"buyer"),
+        material: (lr && lr.material) || v(rec,"material"),
+        qty: qty == null ? null : qty, val: val == null ? null : val,
+        invoice: (lr && lr.invoice) || v(rec,"invoice"),
+        comm: (qty != null && rate != null) ? r2(qty*rate) : null
+      });
+    });
   });
+  return out;
 }
 
 function renderDnNote(f){
   var rate = num2(f.rate), other = num2(f.other);
-  var lines = buildDnLines(dnRec, rate);
+  var lines = buildDnLines(dnRecs, rate);
   var P = $("dnPrint"); P.innerHTML = "";
   preloadDnImgs();
   var logo = dnImgs.logo;
@@ -2516,7 +2575,7 @@ $("dnBusyClose").onclick = function(){ if(dnCloseFn) dnCloseFn(); else dnBusy(fa
    window.print() at all, so the note is also drawn straight into a PDF and
    handed to the share sheet (Save to Files / Print / Mail / WhatsApp). */
 function dnModel(f){
-  var rate = num2(f.rate), other = num2(f.other), rows = buildDnLines(dnRec, rate), tq = 0, tv = 0, tc = 0;
+  var rate = num2(f.rate), other = num2(f.other), rows = buildDnLines(dnRecs, rate), tq = 0, tv = 0, tc = 0;
   rows.forEach(function(L){ if(L.qty != null) tq += L.qty; if(L.val != null) tv += L.val; if(L.comm != null) tc += L.comm; });
   if(other) tc += other;
   return { rate:rate, other:other, rows:rows, tq:tq, tv:tv, tc:tc };
@@ -2646,7 +2705,7 @@ function savePdf(f){
 
 /* Print stays available everywhere. (iPhone Home Screen apps cannot open a print dialog;
    there the overlay offers "Save PDF instead", and Save PDF opens the share sheet with Print.) */
-$("printDn").onclick = function(){ if(dnRec) openDnForm(dnRec); };
+$("printDn").onclick = function(){ if(dnRec){ dnRecs = [dnRec]; openDnForm(dnRec); } };
 $("dnCancel").onclick = closeDnForm;
 $("dnDlg").onclick = function(e){ if(e.target === this) closeDnForm(); };
 /* read + validate the form; remembers the supplier's address and the last D/N number */
@@ -2680,6 +2739,7 @@ $("dnPdf").onclick = function(){
 function openSettings(){
   var v = fxView();
   document.querySelectorAll('input[name="fxView"]').forEach(function(r){ r.checked = (r.value === v); });
+  $("setCum").checked = !!settings.cum;
   $("setDlg").hidden = false;
   var c = document.querySelector('input[name="fxView"]:checked'); if(c) c.focus();
 }
@@ -2690,6 +2750,8 @@ $("setDlg").onclick = function(e){ if(e.target === this) closeSettings(); };
 document.querySelectorAll('input[name="fxView"]').forEach(function(r){
   r.onchange = function(){ if(!r.checked) return; settings.fx = r.value; saveSettings(); fetchFx(); };
 });
+
+$("setCum").onchange = function(){ settings.cum = this.checked; saveSettings(); cumSel = []; renderTable(); };
 
 /* ============================ CSV ============================ */
 function exportCsv(){
