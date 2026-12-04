@@ -18,6 +18,7 @@ Business data,business.charts,Business charts (month trend / supplier share / ye
 Business data,business.forecast,Forecast cards (pipeline / cash outlook / year-end projection / target),login,Only visible inside the Business tab
 Business data,business.kpis,Business KPI cards (concentration / profitability / growth / collection),login,Only visible inside the Business tab
 Business data,business.expenses,Expense cards: logistics paid / due / pending,login,Only visible inside the Business tab
+Business data,business.assistant,Ask Rinova link (opens the shared AI assistant project),login,Only visible inside the Business tab
 Shipment & claim tracking,tracking.detail_panel,Detail panel (row click) with lot lines,free,
 Search & filters,filter.search,Search box,free,
 Search & filters,filter.dropdowns,"Supplier, buyer and origin filters",free,
