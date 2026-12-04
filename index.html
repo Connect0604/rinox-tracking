@@ -73,8 +73,8 @@ body{
 /* Header layout. Phone: logo + gear/refresh, then the two rate cards, then
    status / year / open-sheet. Wide screens: one row of controls, rate strip below. */
 .top{display:grid;align-items:center;gap:12px 8px;margin-bottom:23px;padding-bottom:19px;position:relative;
-  grid-template-columns:minmax(0,1fr) auto auto;
-  grid-template-areas:"brand gear refresh" "rates rates rates" "sync year year"}
+  grid-template-columns:minmax(0,1fr) auto auto auto;
+  grid-template-areas:"brand gear refresh login" "rates rates rates rates" "sync year year year"}
 .hbrand{grid-area:brand;display:flex;align-items:center;gap:12px;min-width:0}
 .rates{grid-area:rates;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .rates:not(:has(.rt:not([hidden]))){display:none}
@@ -83,8 +83,8 @@ body{
 .top #settingsBtn{grid-area:gear}
 .top #refresh{grid-area:refresh}
 @media (min-width:900px){
-  .top{grid-template-columns:minmax(0,1fr) auto auto auto auto;gap:14px 10px;
-    grid-template-areas:"brand sync year gear refresh" "rates rates rates rates rates"}
+  .top{grid-template-columns:minmax(0,1fr) auto auto auto auto auto;gap:14px 10px;
+    grid-template-areas:"brand sync year gear refresh login" "rates rates rates rates rates rates"}
   .rates{display:flex;flex-wrap:wrap;gap:10px}
   .rt{min-width:200px}
 }
@@ -116,13 +116,8 @@ body{
 .cumbar .sp{flex:1 1 auto}
 @media (max-width:760px){ td.selc{display:flex;justify-content:flex-end;padding-bottom:0} th.selc{display:none} }
 .top #loginBtn{grid-area:login}
-body.locked .top{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand login"}
-body.locked .top > :not(.hbrand):not(#loginBtn):not(.topbar){display:none !important}
-body.locked .wrap > :not(header.top):not(.lockmsg){display:none !important}
-.lockmsg{text-align:center;padding:64px 16px;color:var(--muted)}
-.lockmsg[hidden]{display:none}
-.lockmsg h2{margin:0 0 6px;font-size:20px;color:var(--ink)}
-.lockmsg p{margin:0 0 16px}
+/* anything marked class="admin-only" is visible only after an admin signs in */
+body:not(.admin) .admin-only{display:none !important}
 .authov{position:fixed;inset:0;z-index:300;background:rgba(11,11,11,.5);display:flex;align-items:center;justify-content:center;padding:16px}
 .authov[hidden]{display:none}
 .authbox{width:min(360px,100%);background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px 22px;
@@ -451,11 +446,6 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <button class="btn" id="refresh">Refresh</button>
     <button class="btn primary" id="loginBtn" type="button" hidden>Login</button>
   </header>
-  <div class="lockmsg" id="lockMsg" hidden>
-    <h2>Please log in</h2>
-    <p>Sign in to view shipments and payments.</p>
-    <button class="btn primary" id="loginBtn2" type="button">Login</button>
-  </div>
 
   <nav class="tabs" id="tabs" role="tablist"></nav>
 
@@ -646,7 +636,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <h4>Commission notes</h4>
     <label class="opt"><input type="checkbox" id="setCum">
       <div><b>Allow cumulative print</b><span>On the Completed tab, tick several shipments of the same supplier and print them together as one commission note with a grand total.</span></div></label>
-    <div class="acts"><button type="button" class="btn" id="signOut" hidden>Sign out</button><button type="button" class="btn primary" id="setClose">Done</button></div>
+    <div class="acts"><button type="button" class="btn primary" id="setClose">Done</button></div>
   </div>
 </div>
 <div class="dnbusy" id="dnBusy" hidden role="status" aria-live="polite">
@@ -2869,11 +2859,18 @@ if(window.matchMedia){
   });
 }
 
+load();
+setInterval(load, AUTO_REFRESH_MS);
+fetchFx();
+fetchNickel();
+setInterval(fetchNickel, 6*3600*1000);
+
 /* ============================ sign-in ============================
-   Basic access screen. Users live in AUTH_USERS below as salted SHA-256 hashes
+   Optional admin sign-in: the app is open to everyone; signing in (Login, top right) turns on
+   elements marked class="admin-only". Users live in AUTH_USERS below as salted SHA-256 hashes
    (never the password itself): make a line with  python3 scripts/make_user.py <user> <password>.
-   An empty list turns the screen off. NOTE: this only gates the app on this
-   page; the Google Sheet itself is still readable by anyone who has its link. */
+   An empty list hides the Login button. NOTE: this only hides
+   things on this page; it is not real security. */
 var AUTH_SALT = "rinox-india-v1";
 var AUTH_USERS = [
   { u:"connect0604", h:"aad986a13f062d182c997fe07c75d4a1e5ff05dd054df310921bcc6e137cdf86" },
@@ -2892,14 +2889,15 @@ function authSession(){
   }catch(e){}
   return null;
 }
-var started = false;
-function startApp(){
-  if(started) return; started = true;
-  load();
-  setInterval(load, AUTO_REFRESH_MS);
-  fetchFx();
-  fetchNickel();
-  setInterval(fetchNickel, 6*3600*1000);
+/* The app is open to everyone. Signing in only switches on the admin extras. */
+function isAdmin(){ return document.body.classList.contains("admin"); }
+function setAdmin(a){
+  document.body.classList.toggle("admin", !!a);
+  var b = $("loginBtn");
+  b.hidden = !AUTH_USERS.length;
+  b.textContent = a ? "Logout" : "Login";
+  b.classList.toggle("primary", !a);
+  b.title = a ? "Signed in as " + a.u : "Admin sign-in";
 }
 var authFails = 0;
 $("authForm").onsubmit = function(e){
@@ -2909,7 +2907,7 @@ $("authForm").onsubmit = function(e){
   sha256(AUTH_SALT + ":" + u + ":" + pw).then(function(h){
     if(AUTH_USERS.some(function(x){ return x.u === u && x.h === h; })){
       try{ localStorage.setItem(AUTH_KEY, JSON.stringify({ u:u, h:h, exp:Date.now() + AUTH_DAYS*86400000 })); }catch(x){}
-      $("authPass").value = ""; $("authOv").hidden = true; unlock();
+      $("authPass").value = ""; $("authOv").hidden = true; setAdmin(authSession());
     } else {
       authFails++; err.textContent = "Wrong username or password.";
       setTimeout(function(){ go.disabled = false; }, Math.min(5000, authFails * 800));
@@ -2918,19 +2916,15 @@ $("authForm").onsubmit = function(e){
     go.disabled = false;
   }).catch(function(x){ err.textContent = x.message; go.disabled = false; });
 };
-$("signOut").onclick = function(){ try{ localStorage.removeItem(AUTH_KEY); }catch(e){} location.reload(); };
-function unlock(){
-  document.body.classList.remove("locked");
-  $("loginBtn").hidden = true; $("lockMsg").hidden = true; $("signOut").hidden = !AUTH_USERS.length;
-  startApp();
-}
 function openLogin(){ $("authErr").textContent = ""; $("authOv").hidden = false; $("authUser").focus(); }
 function closeLogin(){ $("authOv").hidden = true; }
-$("loginBtn").onclick = $("loginBtn2").onclick = openLogin;
+$("loginBtn").onclick = function(){
+  if(isAdmin()){ try{ localStorage.removeItem(AUTH_KEY); }catch(e){} setAdmin(null); }
+  else openLogin();
+};
 $("authCancel").onclick = closeLogin;
 $("authOv").onclick = function(e){ if(e.target === this) closeLogin(); };
-if(!AUTH_USERS.length || authSession()) unlock();
-else { document.body.classList.add("locked"); $("loginBtn").hidden = false; $("lockMsg").hidden = false; }
+setAdmin(authSession());
 
 /* PWA shell — registered last and best-effort: a failure here (e.g. running
    from file://, where service workers are unsupported) never blocks the app. */
