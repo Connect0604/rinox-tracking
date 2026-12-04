@@ -135,6 +135,7 @@ body:not(.admin) .admin-only{display:none !important}
 .bz-ringrow{display:flex;align-items:center;gap:10px;margin-top:10px}
 .bz-ringrow .bz-n{margin:0}
 .bz-ring text{font:600 10.5px/1 system-ui,sans-serif;fill:var(--ink)}
+.bz-ring.big text{font-size:15px}
 .bz-hv{font-size:46px}
 .bz-micro{height:4px;border-radius:2px;background:var(--grid);overflow:hidden;margin-top:6px;width:100%}
 .bz-micro i{display:block;height:100%;border-radius:2px;background:var(--accent)}
@@ -163,6 +164,31 @@ body:not(.admin) .admin-only{display:none !important}
 #bizWrap .up{color:var(--good-ink);font-weight:600}
 #bizWrap .dn{color:var(--critical-ink);font-weight:600}
 #bizWrap .warn{color:#b45309;font-weight:600}
+.bz-view>.card{margin-bottom:12px}
+.bz-health{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.bz-hc{display:flex;flex-direction:column;align-items:center;text-align:center;padding:12px 8px;border-radius:12px;background:color-mix(in srgb, var(--accent) 3%, transparent)}
+.bz-hc .nm{font-size:12.5px;color:var(--ink-2);margin-top:8px}
+.bz-hc .lim{font-size:11.5px;color:var(--muted);margin-top:4px}
+.bz-pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:620;padding:3px 9px;border-radius:99px;margin-top:7px}
+.bz-pill.ok{color:var(--good-ink);background:color-mix(in srgb, var(--good) 14%, transparent)}
+.bz-pill.watch{color:#92520b;background:color-mix(in srgb, var(--serious) 20%, transparent)}
+.bz-pill.act{color:var(--critical-ink);background:color-mix(in srgb, var(--critical) 14%, transparent)}
+.bz-pill.na{color:var(--muted);background:var(--grid)}
+.bz-blocks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.bz-bk{padding:2px 18px;min-width:0}
+.bz-bk:first-child{padding-left:0}
+.bz-bk+.bz-bk{border-left:1px solid var(--grid)}
+.bz-bk .k{font-size:12px;color:var(--muted);margin:0 0 4px}
+.bz-bk .big{font-size:28px;font-weight:660;letter-spacing:-.02em;line-height:1.1;margin:0}
+.bz-bk .dl{font-size:12.5px;margin:5px 0 0;color:var(--ink-2)}
+.bz-bk .mini{display:block;width:100%;height:38px;margin-top:10px}
+.bz-bk .ringrow{display:flex;align-items:center;gap:12px;margin-top:8px}
+.bz-bk .ringrow p{margin:0;font-size:12.5px;color:var(--ink-2)}
+.bz-tall{display:flex;gap:2px;height:28px;margin:4px 0 10px}
+.bz-tall button{appearance:none;border:0;min-width:0;border-radius:4px;font:inherit;font-size:11.5px;font-weight:600;display:flex;align-items:center;padding:0 7px;cursor:pointer;overflow:hidden;white-space:nowrap}
+.bz-tall button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
+.bz-cl{font-size:12px;font-weight:600;color:var(--ink-2);margin:12px 0 2px}
+.bz-cl:first-child{margin-top:0}
 .bz-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
 .bz-two .bz-w{grid-column:span 2}
 .bz-p{padding:16px 18px}
@@ -214,6 +240,11 @@ body:not(.admin) .admin-only{display:none !important}
   .bz-hv{font-size:38px}.bz-v{font-size:16px}
   .bz-two{grid-template-columns:1fr}.bz-two .bz-w{grid-column:auto}
   .bz-b{grid-template-columns:minmax(70px,110px) 1fr 36px}
+  .bz-health{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bz-blocks{grid-template-columns:1fr}
+  .bz-bk{padding:14px 0}
+  .bz-bk:first-child{padding-top:2px}
+  .bz-bk+.bz-bk{border-left:0;border-top:1px solid var(--grid)}
 }
 #bizTbl tbody tr{cursor:default}
 #bizTbl tbody tr:hover{background:transparent}
@@ -580,10 +611,22 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     </div>
 
     <div class="bz-view" data-v="perf" hidden>
+      <section class="card bz-p" data-feat="business.kpis">
+        <h3>Health check</h3><p class="cap">The ring shows how close each figure is to its limit. Watch means it is near the limit.</p>
+        <div class="bz-health" id="bizHealth"></div>
+      </section>
+      <section class="card bz-p" data-feat="business.kpis">
+        <h3>Profitability</h3><p class="cap">Month by month, with the change on the previous year.</p>
+        <div class="bz-blocks" id="bizProf"></div>
+      </section>
       <div class="bz-two">
-        <section class="card bz-p" data-feat="business.kpis"><h3>Performance</h3><p class="cap">Compared with the previous year where one exists.</p><div id="bizPerf"></div></section>
+        <section class="card bz-p" data-feat="business.kpis"><h3>Concentration</h3><p class="cap">How much of the commission rests on a few names. Tap a name to see its deals.</p><div id="bizConc"></div></section>
         <section class="card bz-p" id="cardBizYoy" data-feat="business.charts"><h3>Year on year</h3><p class="cap">Commission, logistics and received, INR.</p><div class="cv h-bar"><canvas id="chBizYoy"></canvas></div></section>
       </div>
+      <section class="card bz-p" data-feat="business.kpis">
+        <h3>Collection and risk</h3><p class="cap">How much has been collected, and what has leaked away.</p>
+        <div class="bz-blocks" id="bizRisk"></div>
+      </section>
     </div>
 
     <div class="bz-view" data-v="deals" hidden>
@@ -3027,7 +3070,7 @@ function bizLoad(){
 function bizClear(){
   ["chBizMon","chBizYoy"].forEach(function(i){ if(charts[i]){ charts[i].destroy(); delete charts[i]; } });
   biz.rows = biz.blocks = null; biz.err = null; biz.q = ""; biz.fy = ""; biz.sort = null; biz.exp = ""; biz.view = "summary"; $("bizQ").value = "";
-  ["bizHero","bizSup","bizCash","bizLog","bizPerf","bizHead","bizBody","bizSeg","bizChip"].forEach(function(i){ $(i).innerHTML = ""; });
+  ["bizHero","bizSup","bizCash","bizLog","bizHealth","bizProf","bizConc","bizRisk","bizHead","bizBody","bizSeg","bizChip"].forEach(function(i){ $(i).innerHTML = ""; });
   $("bizCount").textContent = ""; $("bizNote").textContent = ""; $("bizSub").textContent = "";
 }
 function inrF(n){ return n == null ? "" : "₹" + Math.round(n).toLocaleString("en-IN"); }
@@ -3060,7 +3103,6 @@ function bizStatsOf(scope){
 }
 /* small DOM helpers */
 function dEl(tag, cls, txt){ return el(tag, cls, txt); }
-function micro(r, pctv, warn){ var m = dEl("div","bz-micro" + (warn ? " warn" : "")), i = dEl("i"); i.style.width = Math.max(1, Math.min(100, pctv)) + "%"; m.appendChild(i); r.querySelector(".l").appendChild(m); return r; }
 function row(label, note, value, sub, cls){
   var r = dEl("div","bz-r" + (cls ? " " + cls : "")), l = dEl("div","l", label), v = dEl("div","v", value);
   if(note){ l.appendChild(dEl("small", null, note)); }
@@ -3074,12 +3116,12 @@ function inkOn(color){                      /* white or near-black text, by the 
   return (.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) > .35 ? "#0b0b0b" : "#fff";
 }
 /* ring gauge: arc from 12 o'clock, rounded cap; pct 0..100 */
-function ringSvg(pct, size, col){
+function ringSvg(pct, size, col, label){
   var ns = "http://www.w3.org/2000/svg", r = (size - 8) / 2, c = size / 2, L = 2 * Math.PI * r, svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 " + size + " " + size); svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("class","bz-ring bz-glow"); svg.setAttribute("aria-hidden","true");
+  svg.setAttribute("viewBox", "0 0 " + size + " " + size); svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("class","bz-ring bz-glow" + (size >= 64 ? " big" : "")); svg.setAttribute("aria-hidden","true");
   function circ(stroke, dash){ var e = document.createElementNS(ns, "circle"); e.setAttribute("cx", c); e.setAttribute("cy", c); e.setAttribute("r", r); e.setAttribute("fill","none"); e.setAttribute("stroke", stroke); e.setAttribute("stroke-width", 6); if(dash != null){ e.setAttribute("stroke-linecap","round"); e.setAttribute("stroke-dasharray", dash + " " + L); e.setAttribute("transform","rotate(-90 " + c + " " + c + ")"); } return e; }
   svg.appendChild(circ(cssVar("--grid"))); svg.appendChild(circ(col, Math.max(0.01, Math.min(1, pct / 100)) * L));
-  var t = document.createElementNS(ns, "text"); t.setAttribute("x", c); t.setAttribute("y", c + 3.5); t.setAttribute("text-anchor","middle"); t.textContent = Math.round(pct) + "%"; svg.appendChild(t);
+  var t = document.createElementNS(ns, "text"); t.setAttribute("x", c); t.setAttribute("y", c + 3.5); t.setAttribute("text-anchor","middle"); t.textContent = label != null ? label : Math.round(pct) + "%"; svg.appendChild(t);
   return svg;
 }
 /* sparkline: 2px line, ~10% area wash, end dot with a surface ring */
@@ -3232,28 +3274,95 @@ function bizLogistics(scope, T){
   });
 }
 
-function bizPerf(a, p, prevLabel){
-  var host = $("bizPerf"); host.innerHTML = ""; var vs = p ? "vs " + prevLabel : "";
-  function pct(x){ return a.inr ? Math.round(x / a.inr * 100) : 0; }
-  function flag(v){ return v > 50 ? { t:"high, depends on one", c:"warn" } : null; }
-  var s1 = a.sup[0], b1 = a.buy[0], top3 = a.sup.slice(0, 3).reduce(function(x, y){ return x + y.v; }, 0);
-  group(host, "Concentration");
-  host.appendChild(micro(row("Top supplier", s1 ? cap1(s1.t) : "", s1 ? pct(s1.v) + "%" : "\u2014", s1 ? flag(pct(s1.v)) : null), s1 ? pct(s1.v) : 0, s1 && pct(s1.v) > 50));
-  host.appendChild(micro(row("Top 3 suppliers", "share of commission", pct(top3) + "%"), pct(top3), pct(top3) > 80));
-  host.appendChild(micro(row("Top buyer", b1 ? cap1(b1.t) + ", " + a.buy.length + " buyers" : "", b1 ? pct(b1.v) + "%" : "\u2014", b1 ? flag(pct(b1.v)) : null), b1 ? pct(b1.v) : 0, b1 && pct(b1.v) > 50));
-  group(host, "Profitability");
-  var lp = a.inr ? a.log / a.inr * 100 : null, lpp = p && p.inr ? p.log / p.inr * 100 : null, ad = a.n ? a.inr / a.n : null, adp = p && p.n ? p.inr / p.n : null;
-  host.appendChild(row("Logistics cost", "share of commission", lp == null ? "—" : lp.toFixed(1) + "%", lp != null && lpp != null ? bizDelta(lp, lpp, false, vs, true) : null));
-  host.appendChild(row("Average deal", "commission per deal", ad == null ? "—" : inrF(ad), bizDelta(ad, adp, true, vs)));
-  host.appendChild(row("Commission per MT", "per tonne shipped", a.perMt == null ? "—" : usdF(a.perMt), bizDelta(a.perMt, p && p.perMt, true, vs)));
-  if(p){ group(host, "Growth");
-    host.appendChild(row("Commission", "was " + inrF(p.inr) + " " + prevLabel, inrF(a.inr), bizDelta(a.inr, p.inr, true, "")));
-    host.appendChild(row("Deals", "was " + p.n + " " + prevLabel, String(a.n), bizDelta(a.n, p.n, true, ""))); }
-  group(host, "Collection, currency and cancellations");
-  var ce = a.inr ? a.rInr / a.inr * 100 : null;
-  host.appendChild(micro(row("Collected so far", "of commission earned (indicative)", ce == null ? "\u2014" : Math.min(ce, 999).toFixed(0) + "%"), ce || 0, false));
-  host.appendChild(row("Currency gain / loss", a.fxN ? "realised vs booked rate, " + a.fxN + " deals" : "no deals with both rates", a.fxN ? (a.fxGain >= 0 ? "+" : "−") + inrF(Math.abs(a.fxGain)) : "—"));
-  host.appendChild(row("Lost to cancellations", a.cancN ? a.cancN + " cancelled deal" + (a.cancN > 1 ? "s" : "") + ", about " + inrF(a.cancInr) : "no cancelled deals", a.cancN ? usdF(a.cancUsd) : "None"));
+var BZ_LIM = { sup:50, log:5, col:50, gro:10 };      /* limits for the health check: supplier share max %, logistics max %, collected min %, growth min % */
+function bizStatus(v, t, max){
+  if(v == null) return "na";
+  if(max) return v <= t ? "ok" : v <= t + Math.max(t * .25, 1) ? "watch" : "act";
+  return v >= t ? "ok" : v >= t - Math.max(Math.abs(t) * .2, 5) ? "watch" : "act";
+}
+function miniSpark(vals, col){
+  var ns = "http://www.w3.org/2000/svg", W = 160, H = 38, pad = 4, mx = Math.max.apply(null, vals), mn = Math.min.apply(null, vals);
+  var pts = vals.map(function(v, i){ return [ pad + i * (W - 2 * pad) / (vals.length - 1), H - pad - (mx === mn ? .5 : (v - mn) / (mx - mn)) * (H - 2 * pad) ]; });
+  var svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("class","mini"); svg.setAttribute("preserveAspectRatio","xMinYMid meet"); svg.setAttribute("aria-hidden","true");
+  var d = pts.map(function(q, i){ return (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1); }).join(" ");
+  var ar = document.createElementNS(ns, "path"); ar.setAttribute("d", d + " L" + pts[pts.length-1][0] + " " + H + " L" + pts[0][0] + " " + H + " Z"); ar.setAttribute("fill", col); ar.setAttribute("opacity",".10"); svg.appendChild(ar);
+  var ln = document.createElementNS(ns, "path"); ln.setAttribute("d", d); ln.setAttribute("fill","none"); ln.setAttribute("stroke", col); ln.setAttribute("stroke-width", 2); ln.setAttribute("stroke-linecap","round"); ln.setAttribute("stroke-linejoin","round"); svg.appendChild(ln);
+  var e = pts[pts.length - 1], dt = document.createElementNS(ns, "circle"); dt.setAttribute("cx", e[0]); dt.setAttribute("cy", e[1]); dt.setAttribute("r", 3.5); dt.setAttribute("fill", col); dt.setAttribute("stroke", cssVar("--surface")); dt.setAttribute("stroke-width", 2); svg.appendChild(dt);
+  return svg;
+}
+/* monthly series for the sparklines (months with a date only) */
+function bizMonthly(scope){
+  var m = {};
+  scope.filter(function(r){ return !r.cancel && r.m.k; }).forEach(function(r){
+    var o = m[r.m.k] = m[r.m.k] || { k:r.m.k, inr:0, log:0, n:0, usd:0, q:0 };
+    o.inr += r.inr || 0; o.log += r.log || 0; o.n++;
+    if(r.qty > 0 && r.qty < 1000 && r.usd > 0 && !/%/.test(r.rate)){ o.usd += r.usd; o.q += r.qty; }
+  });
+  return Object.keys(m).map(Number).sort(function(x, y){ return x - y; }).map(function(k){ return m[k]; });
+}
+function bizBlock(k, big, delta, spark){
+  var b = dEl("div","bz-bk"); b.appendChild(dEl("p","k",k)); b.appendChild(dEl("p","big",big));
+  var d = dEl("p","dl"); if(delta){ d.appendChild(dEl("span", delta.c, delta.t)); } else d.textContent = " "; b.appendChild(d);
+  if(spark) b.appendChild(spark); return b;
+}
+function bizPerfAll(scope, a, p, prevLabel, T){
+  var vs = p ? "vs " + prevLabel : "", col = T.accent;
+  /* ---- health check: rings fill toward the limit; the status is also written out ---- */
+  var H = $("bizHealth"); H.innerHTML = "";
+  var s1 = a.sup[0], supSh = a.inr && s1 ? s1.v / a.inr * 100 : null, lp = a.inr ? a.log / a.inr * 100 : null, ce = a.inr ? a.rInr / a.inr * 100 : null;
+  var gr = p && p.inr ? (a.inr - p.inr) / p.inr * 100 : null;
+  var items = [
+    { nm:"Supplier dependence", v:supSh, t:BZ_LIM.sup, max:true, fmt:function(v){ return Math.round(v) + "%"; }, lim:"limit " + BZ_LIM.sup + "%" + (s1 ? " · " + cap1(s1.t) : "") },
+    { nm:"Logistics cost", v:lp, t:BZ_LIM.log, max:true, fmt:function(v){ return v.toFixed(1) + "%"; }, lim:"limit " + BZ_LIM.log + "% of commission" },
+    { nm:"Collected so far", v:ce, t:BZ_LIM.col, max:false, fmt:function(v){ return Math.round(v) + "%"; }, lim:"target " + BZ_LIM.col + "% · indicative" },
+    { nm:"Growth", v:gr, t:BZ_LIM.gro, max:false, fmt:function(v){ return (v > 0 ? "+" : "") + Math.round(v) + "%"; }, lim:p ? "target +" + BZ_LIM.gro + "% " + vs : "no previous year" }
+  ];
+  var st = { ok:{ c:cssVar("--good"), t:"✓ On track" }, watch:{ c:cssVar("--serious"), t:"! Watch" }, act:{ c:cssVar("--critical"), t:"✕ Action needed" }, na:{ c:cssVar("--grid"), t:"No data" } };
+  items.forEach(function(it){
+    var k = bizStatus(it.v, it.t, it.max), c = dEl("div","bz-hc");
+    c.appendChild(ringSvg(it.v == null ? 0 : Math.min(100, Math.max(0, Math.abs(it.v) / it.t * 100)), 76, st[k].c, it.v == null ? "—" : it.fmt(it.v)));
+    c.appendChild(dEl("div","nm", it.nm)); c.appendChild(dEl("span","bz-pill " + k, st[k].t)); c.appendChild(dEl("div","lim", it.lim)); H.appendChild(c);
+  });
+  /* ---- profitability: three big numbers with a monthly trend and the change on last year ---- */
+  var P = $("bizProf"); P.innerHTML = "";
+  var mm = bizMonthly(scope), sp = function(f){ var v = mm.map(f).filter(function(x){ return x != null && isFinite(x); }); return v.length >= 3 ? miniSpark(v, col) : null; };
+  var ad = a.n ? a.inr / a.n : null, adp = p && p.n ? p.inr / p.n : null, lpp = p && p.inr ? p.log / p.inr * 100 : null;
+  P.appendChild(bizBlock("Logistics cost", lp == null ? "—" : lp.toFixed(1) + "%", lp != null && lpp != null ? bizDelta(lp, lpp, false, vs, true) : null, sp(function(o){ return o.inr ? o.log / o.inr * 100 : null; })));
+  P.appendChild(bizBlock("Average deal", ad == null ? "—" : inrF(ad), bizDelta(ad, adp, true, vs), sp(function(o){ return o.n ? o.inr / o.n : null; })));
+  P.appendChild(bizBlock("Commission per MT", a.perMt == null ? "—" : usdF(a.perMt), bizDelta(a.perMt, p && p.perMt, true, vs), sp(function(o){ return o.q ? o.usd / o.q : null; })));
+  /* ---- concentration: one segmented bar for suppliers, one for buyers ---- */
+  var C = $("bizConc"); C.innerHTML = "";
+  function conc(title, list, isSup){
+    C.appendChild(dEl("div","bz-cl", title));
+    var top = list.slice(0, 5), rest = list.slice(5).reduce(function(x, y){ return x + y.v; }, 0); if(rest) top.push({ t:"other", v:rest });
+    var tints = [1, .78, .58, .42, .3, .2];
+    var bar = dEl("div","bz-tall"); bar.setAttribute("role","group"); bar.setAttribute("aria-label", title);
+    top.forEach(function(x, i){
+      var pc = a.inr ? x.v / a.inr * 100 : 0, b = dEl("button"); b.type = "button"; b.style.flex = x.v + " 1 0";
+      var bg = x.t === "other" ? cssVar("--grid") : "color-mix(in srgb, " + col + " " + Math.round(tints[i] * 100) + "%, " + cssVar("--surface") + ")";
+      b.style.background = bg; b.style.color = x.t === "other" ? cssVar("--ink-2") : (tints[i] > .5 ? "#fff" : cssVar("--ink"));
+      if(pc >= 12) b.textContent = Math.round(pc) + "%";
+      b.title = cap1(x.t) + ": " + Math.round(pc) + "% (" + inrF(x.v) + ")"; b.setAttribute("aria-label", b.title);
+      if(x.t !== "other") b.onclick = function(){ biz.q = x.t; $("bizQ").value = cap1(x.t); bizGoDeals(); };
+      bar.appendChild(b);
+    });
+    C.appendChild(bar);
+    top.forEach(function(x, i){
+      var pc = a.inr ? x.v / a.inr * 100 : 0, r = dEl("button","bz-lg"); r.type = "button";
+      var sw = dEl("i"); sw.style.background = x.t === "other" ? cssVar("--grid") : "color-mix(in srgb, " + col + " " + Math.round(tints[i] * 100) + "%, " + cssVar("--surface") + ")"; r.appendChild(sw);
+      r.appendChild(dEl("span", null, cap1(x.t))); r.appendChild(dEl("b", null, Math.round(pc) + "%"));
+      if(x.t !== "other") r.onclick = function(){ biz.q = x.t; $("bizQ").value = cap1(x.t); bizGoDeals(); };
+      C.appendChild(r);
+    });
+  }
+  conc("Suppliers", a.sup, true); conc("Buyers", a.buy, false);
+  /* ---- collection and risk ---- */
+  var R = $("bizRisk"); R.innerHTML = "";
+  var b1 = dEl("div","bz-bk"); b1.appendChild(dEl("p","k","Collected so far"));
+  b1.appendChild(dEl("p","big", ce == null ? "—" : Math.round(ce) + "%"));
+  var rr = dEl("div","ringrow"); rr.appendChild(ringSvg(Math.min(100, ce || 0), 48, col)); rr.appendChild(dEl("p", null, "of commission earned (indicative)")); b1.appendChild(rr); R.appendChild(b1);
+  R.appendChild(bizBlock("Currency gain / loss", a.fxN ? (a.fxGain >= 0 ? "+" : "−") + inrF(Math.abs(a.fxGain)) : "—", { t:a.fxN ? "realised vs booked rate · " + a.fxN + " deals" : "no deals with both rates", c:"" }));
+  R.appendChild(bizBlock("Lost to cancellations", a.cancN ? usdF(a.cancUsd) : "None", { t:a.cancN ? a.cancN + " cancelled deal" + (a.cancN > 1 ? "s" : "") + " · about " + inrF(a.cancInr) : "no cancelled deals", c:"" }));
 }
 
 function bizRender(){
@@ -3291,7 +3400,7 @@ function bizRender(){
   bizSupplierBars(scope, a);
   bizCash(scope, blk, inProgress, a);
   bizLogistics(scope, T);
-  bizPerf(a, p, prevBlk ? prevBlk.t : "");
+  bizPerfAll(scope, a, p, prevBlk ? prevBlk.t : "", T);
   bizCharts(scope, T);
   Object.keys(charts).forEach(function(k){ if(/^chBiz/.test(k)) charts[k].resize(); });
   $("bizNote").textContent = "Figures are added up from the deal rows. “Received” is what the sheet’s received columns say, so a payment logged against several deals can make received and still-to-receive approximate.";
