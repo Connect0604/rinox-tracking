@@ -77,7 +77,7 @@ body{
   grid-template-areas:"brand gear refresh login" "rates rates rates rates" "sync year year year"}
 .hbrand{grid-area:brand;display:flex;align-items:center;gap:12px;min-width:0}
 .rates{grid-area:rates;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.rates:not(:has(.rt:not([hidden]))){display:none}
+.rates:not(:has(.rt:not([hidden]):not(.feat-off))){display:none}
 .top .sync{grid-area:sync}
 .top #fYear{grid-area:year}
 .top #settingsBtn{grid-area:gear}
@@ -118,6 +118,7 @@ body{
 .top #loginBtn{grid-area:login}
 /* anything marked class="admin-only" is visible only after an admin signs in */
 body:not(.admin) .admin-only{display:none !important}
+.feat-off{display:none !important}
 .authov{position:fixed;inset:0;z-index:300;background:rgba(11,11,11,.5);display:flex;align-items:center;justify-content:center;padding:16px}
 .authov[hidden]{display:none}
 .authbox{width:min(360px,100%);background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px 22px;
@@ -435,15 +436,15 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       </div>
     </div>
     <div class="rates">
-      <div class="rt" id="fxBadge" hidden></div>
-      <div class="rt" id="niBadge" hidden title="LME Nickel Cash (Official Settlement), USD per tonne"></div>
+      <div class="rt" id="fxBadge" data-feat="market.fx" hidden></div>
+      <div class="rt" id="niBadge" data-feat="market.nickel" hidden title="LME Nickel Cash (Official Settlement), USD per tonne"></div>
     </div>
     <div class="sync"><span class="dot busy" id="dot"></span><span id="syncTxt">Loading…</span></div>
-    <select id="fYear" aria-label="Filter by year" hidden></select>
-    <button class="btn icon" id="settingsBtn" aria-label="Settings" title="Settings">
+    <select id="fYear" data-feat="filter.year" aria-label="Filter by year" hidden></select>
+    <button class="btn icon" id="settingsBtn" data-feat="settings.panel" aria-label="Settings" title="Settings">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
     </button>
-    <button class="btn" id="refresh">Refresh</button>
+    <button class="btn" id="refresh" data-feat="data.refresh">Refresh</button>
     <button class="btn primary" id="loginBtn" type="button" hidden>Login</button>
   </header>
 
@@ -451,11 +452,11 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
   <section id="overviewWrap" hidden>
 
-    <section class="stats" id="ovStats" aria-label="Business summary"></section>
-    <p class="qnote" id="ovQuality" hidden></p>
+    <section class="stats" id="ovStats" data-feat="overview.summary" aria-label="Business summary"></section>
+    <p class="qnote" id="ovQuality" data-feat="overview.summary" hidden></p>
 
     <div class="ovgrid">
-      <section class="card chart span2" id="cardTrend">
+      <section class="card chart span2" id="cardTrend" data-feat="overview.revenue">
         <div class="chhead">
           <div>
             <h2>Revenue</h2>
@@ -471,43 +472,43 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       </section>
 
       <div class="rside">
-        <section class="card chart" id="cardClaims">
+        <section class="card chart" id="cardClaims" data-feat="overview.claims_cancel_charts">
           <h2>Claims</h2>
           <p class="cap">Settled vs open, by claim value — click a slice for details</p>
           <div class="cv h-donut"><canvas id="chClaims"></canvas></div>
         </section>
-        <section class="card chart" id="cardOutcome" hidden>
+        <section class="card chart" id="cardOutcome" data-feat="overview.claims_cancel_charts" hidden>
           <h2>Cancellations</h2>
           <p class="cap" id="cxDonutCap">Contract value by outcome — click a slice</p>
           <div class="cv h-donut"><canvas id="chCx"></canvas></div>
         </section>
       </div>
 
-      <section class="card chart span2" id="cardBuyers">
+      <section class="card chart span2" id="cardBuyers" data-feat="overview.buyers">
         <h2>Buyer exposure</h2>
         <p class="cap">Top buyers — invoiced vs still outstanding, USD — click a bar for details</p>
         <div class="cv h-bar"><canvas id="chBuyers"></canvas></div>
       </section>
 
-      <section class="card chart" id="cardSuppliers">
+      <section class="card chart" id="cardSuppliers" data-feat="overview.suppliers">
         <h2>Top suppliers</h2>
         <p class="cap">By invoiced value, USD — click a bar for details</p>
         <div class="cv h-bar"><canvas id="chSuppliers"></canvas></div>
       </section>
 
-      <section class="card chart" id="cardMaterial">
+      <section class="card chart" id="cardMaterial" data-feat="overview.mix">
         <h2>Material mix</h2>
         <p class="cap">By shipped quantity, MT — click a slice for details</p>
         <div class="cv h-donut"><canvas id="chMaterial"></canvas></div>
       </section>
 
-      <section class="card chart" id="cardOrigin">
+      <section class="card chart" id="cardOrigin" data-feat="overview.mix">
         <h2>Origin mix</h2>
         <p class="cap">By invoiced value, USD — click a slice for details</p>
         <div class="cv h-donut"><canvas id="chOrigin"></canvas></div>
       </section>
 
-      <section class="card chart" id="cardOps">
+      <section class="card chart" id="cardOps" data-feat="overview.operations">
         <h2>Operations</h2>
         <p class="cap">Across live &amp; completed shipments</p>
         <div class="oplist" id="ovOps"></div>
@@ -515,7 +516,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     </div>
 
     <p class="qnote" id="ovCxNote" hidden></p>
-    <div class="ovgrid" id="ovCancel" hidden>
+    <div class="ovgrid" id="ovCancel" data-feat="overview.claims_cancel_charts" hidden>
       <section class="card flcard" id="cardCxAct">
         <h2>Cancellations — follow up</h2>
         <p class="cap">What needs a decision or a clean-up — click a row for the contracts</p>
@@ -536,7 +537,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     </div>
 
 
-    <section class="card flcard" id="cardDrill" hidden>
+    <section class="card flcard" id="cardDrill" data-feat="overview.drilldown" hidden>
       <div class="flhead">
         <div>
           <h2 id="drillTitle"></h2>
@@ -547,7 +548,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <div id="drillList"></div>
     </section>
 
-    <section class="card flcard" id="cardFollowup" hidden>
+    <section class="card flcard" id="cardFollowup" data-feat="overview.followup" hidden>
       <h2>Needs follow-up</h2>
       <p class="cap">Marked complete, but no payment confirmation found in remarks</p>
       <div id="ovFollowup"></div>
@@ -556,14 +557,14 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   </section>
 
   <div class="tools" id="toolsWrap">
-    <input type="search" id="q" placeholder="Search contract, BL, container, material, party…" aria-label="Search">
-    <select id="fSupplier" aria-label="Filter by supplier"><option value="">All suppliers</option></select>
-    <select id="fBuyer" aria-label="Filter by buyer"><option value="">All buyers</option></select>
-    <select id="fOrigin" aria-label="Filter by origin"><option value="">All origins</option></select>
+    <input type="search" id="q" data-feat="filter.search" placeholder="Search contract, BL, container, material, party…" aria-label="Search">
+    <select id="fSupplier" data-feat="filter.dropdowns" aria-label="Filter by supplier"><option value="">All suppliers</option></select>
+    <select id="fBuyer" data-feat="filter.dropdowns" aria-label="Filter by buyer"><option value="">All buyers</option></select>
+    <select id="fOrigin" data-feat="filter.dropdowns" aria-label="Filter by origin"><option value="">All origins</option></select>
     <button class="btn" id="clear">Clear</button>
     <div class="sp"></div>
     <span class="count" id="count"></span>
-    <button class="btn" id="csv">Export CSV</button>
+    <button class="btn" id="csv" data-feat="docs.csv">Export CSV</button>
   </div>
 
   <div class="cumbar" id="cumBar" hidden>
@@ -586,7 +587,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
         <h2 id="pTitle"></h2>
         <p id="pSub"></p>
       </div>
-      <button class="btn" id="printDn" hidden>Print note</button>
+      <button class="btn" id="printDn" data-feat="docs.commission_note" hidden>Print note</button>
       <button class="x" id="close" aria-label="Close">×</button>
     </div>
     <div class="pbody" id="pBody"></div>
@@ -628,14 +629,18 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   <div class="setbox">
     <h3 id="setT">Settings</h3>
     <p class="hint">Saved on this device only.</p>
+    <div data-feat="settings.currency_view">
     <h4>Currency rate (USD → INR)</h4>
     <label class="opt"><input type="radio" name="fxView" value="market">
       <div><b>Market rate</b><span>Daily market rate with the change from the previous day. Updated once a day.</span></div></label>
     <label class="opt"><input type="radio" name="fxView" value="official">
       <div><b>Official rate</b><span>Central-bank reference rate (FBIL, or ECB when FBIL is behind), with the change from the previous working day.</span></div></label>
+    </div>
+    <div data-feat="docs.cumulative_print">
     <h4>Commission notes</h4>
     <label class="opt"><input type="checkbox" id="setCum">
       <div><b>Allow cumulative print</b><span>On the Completed tab, tick several shipments of the same supplier and print them together as one commission note with a grand total.</span></div></label>
+    </div>
     <div class="acts"><button type="button" class="btn primary" id="setClose">Done</button></div>
   </div>
 </div>
@@ -1924,9 +1929,11 @@ function showDrill(title, cap, records, kind){
 }
 
 /* ============================ tabs & filters ============================ */
+function tabOk(k){ return feat("tab." + k); }
 function renderTabs(){
   var n = $("tabs"); n.innerHTML = "";
   TABS.forEach(function(t){
+    if(!tabOk(t.key)) return;
     var b = el("button","tab");
     b.type = "button"; b.setAttribute("role","tab");
     b.setAttribute("aria-selected", t.key === state.tab ? "true" : "false");
@@ -2207,7 +2214,7 @@ function renderTable(){
 
 /* ---- cumulative print: tick shipments of one supplier, print one note ---- */
 var cumSel = [];
-function cumOn(){ return !!settings.cum && state.tab === "completed"; }
+function cumOn(){ return !!settings.cum && state.tab === "completed" && feat("docs.cumulative_print") && feat("docs.commission_note"); }
 function cumToggle(r, on){
   var i = cumSel.indexOf(r);
   if(on && i < 0) cumSel.push(r); else if(!on && i >= 0) cumSel.splice(i, 1);
@@ -2235,6 +2242,7 @@ $("cumPrint").onclick = function(){
 /* ============================ detail panel ============================ */
 var lastFocus = null;
 function openPanel(rec, kind){
+  if(!feat("tracking.detail_panel")) return;
   lastFocus = document.activeElement;
   var isClaim = (kind || current().kind) === "claim";
   var defs = isClaim ? CLAIM_FIELDS : SHIPMENT_FIELDS;
@@ -2251,7 +2259,7 @@ function openPanel(rec, kind){
   body.innerHTML = "";
   /* Commission note: Completed tab shipments only */
   dnRec = rec;
-  $("printDn").hidden = isClaim || state.tab !== "completed";
+  $("printDn").hidden = isClaim || state.tab !== "completed" || !feat("docs.commission_note");
 
   if(!isClaim){
     var head = el("div","chips");
@@ -2802,6 +2810,10 @@ function exportCsv(){
 
 /* ============================ wiring ============================ */
 function renderAll(){
+  if(!tabOk(state.tab)){
+    var ok = TABS.filter(function(t){ return tabOk(t.key); })[0];
+    if(ok){ state.tab = ok.key; if(location.hash.replace(/^#/,"") !== ok.key) location.hash = ok.key; }
+  }
   var isOverview = current().kind === "overview";
   $("overviewWrap").hidden = !isOverview;
   $("toolsWrap").hidden = isOverview;
@@ -2859,12 +2871,6 @@ if(window.matchMedia){
   });
 }
 
-load();
-setInterval(load, AUTO_REFRESH_MS);
-fetchFx();
-fetchNickel();
-setInterval(fetchNickel, 6*3600*1000);
-
 /* ============================ sign-in ============================
    Optional admin sign-in: the app is open to everyone; signing in (Login, top right) turns on
    elements marked class="admin-only". Users live in AUTH_USERS below as salted SHA-256 hashes
@@ -2890,7 +2896,44 @@ function authSession(){
   return null;
 }
 /* The app is open to everyone. Signing in only switches on the admin extras. */
+var booted = false;
 function isAdmin(){ return document.body.classList.contains("admin"); }
+/* ---- feature access list (features.csv): decides what is free and what needs login ---- */
+var FEATS = {}, FEATS_KEY = "rinox_features_v1";
+function parseCsv(t){
+  var rows = [], row = [], f = "", q = false, i, c;
+  for(i = 0; i < t.length; i++){
+    c = t[i];
+    if(q){ if(c === '"'){ if(t[i+1] === '"'){ f += '"'; i++; } else q = false; } else f += c; }
+    else if(c === '"') q = true;
+    else if(c === ","){ row.push(f); f = ""; }
+    else if(c === "\n" || c === "\r"){ if(c === "\r" && t[i+1] === "\n") i++; row.push(f); f = ""; if(row.length > 1 || row[0]) rows.push(row); row = []; }
+    else f += c;
+  }
+  row.push(f); if(row.length > 1 || row[0]) rows.push(row);
+  return rows;
+}
+function setFeats(text){
+  var rows = parseCsv(text), h = rows.shift() || [], ci = h.indexOf("feature_id"), ai = h.indexOf("access");
+  if(ci < 0 || ai < 0) throw new Error("bad features.csv");
+  var m = {}; rows.forEach(function(r){ if(r[ci]) m[r[ci].trim()] = (r[ai] || "").trim().toLowerCase(); });
+  FEATS = m;
+}
+/* true when this feature may be used now (unknown ids are free) */
+function feat(id){ return FEATS[id] === "login" ? isAdmin() : true; }
+function applyFeatures(){
+  document.querySelectorAll("[data-feat]").forEach(function(n){ n.classList.toggle("feat-off", !feat(n.getAttribute("data-feat"))); });
+}
+function loadFeatures(){
+  var done = false;
+  return new Promise(function(res){
+    var t = setTimeout(function(){ if(!done){ done = true; useCached(); res(); } }, 4000);
+    function useCached(){ try{ setFeats(localStorage.getItem(FEATS_KEY) || ""); }catch(e){} }
+    fetch("features.csv", {cache:"no-cache"}).then(function(r){ if(!r.ok) throw 0; return r.text(); })
+      .then(function(tx){ setFeats(tx); try{ localStorage.setItem(FEATS_KEY, tx); }catch(e){} })
+      .catch(useCached).then(function(){ if(!done){ done = true; clearTimeout(t); res(); } });
+  });
+}
 function setAdmin(a){
   document.body.classList.toggle("admin", !!a);
   var b = $("loginBtn");
@@ -2898,6 +2941,8 @@ function setAdmin(a){
   b.textContent = a ? "Logout" : "Login";
   b.classList.toggle("primary", !a);
   b.title = a ? "Signed in as " + a.u : "Admin sign-in";
+  applyFeatures();
+  if(booted){ cumSel = []; renderAll(); }
 }
 var authFails = 0;
 $("authForm").onsubmit = function(e){
@@ -2925,6 +2970,14 @@ $("loginBtn").onclick = function(){
 $("authCancel").onclick = closeLogin;
 $("authOv").onclick = function(e){ if(e.target === this) closeLogin(); };
 setAdmin(authSession());
+loadFeatures().then(function(){
+  booted = true; applyFeatures();
+  load();
+  setInterval(load, AUTO_REFRESH_MS);
+  fetchFx();
+  fetchNickel();
+  setInterval(fetchNickel, 6*3600*1000);
+});
 
 /* PWA shell — registered last and best-effort: a failure here (e.g. running
    from file://, where service workers are unsupported) never blocks the app. */

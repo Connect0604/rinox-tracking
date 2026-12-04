@@ -7,7 +7,7 @@
    the app's own existing "Could not load this tab" / "Sync failed" states,
    which is the honest behavior. */
 
-var SHELL_CACHE = "rinox-shell-v26";
+var SHELL_CACHE = "rinox-shell-v27";
 var SHELL_FILES = [
   "./",
   "./index.html",
@@ -43,7 +43,7 @@ self.addEventListener("fetch", function(e){
   var url = e.request.url;
 
   /* Never intercept the live sheet data — always hit the network fresh. */
-  if(e.request.method !== "GET" || url.indexOf("docs.google.com") !== -1 || url.indexOf("nickel.json") !== -1 || url.indexOf("fx.json") !== -1 || url.indexOf("fx-official.json") !== -1) return;
+  if(e.request.method !== "GET" || url.indexOf("docs.google.com") !== -1 || url.indexOf("nickel.json") !== -1 || url.indexOf("features.csv") !== -1 || url.indexOf("fx.json") !== -1 || url.indexOf("fx-official.json") !== -1) return;
 
   var sameOrigin = url.indexOf(self.location.origin) === 0;
   var isChartJs = url.indexOf("cdnjs.cloudflare.com/ajax/libs/Chart.js") !== -1 || url.indexOf("cdnjs.cloudflare.com/ajax/libs/jspdf") !== -1;
