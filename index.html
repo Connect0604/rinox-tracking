@@ -716,6 +716,7 @@ body:not(.first-load) #appLoader{display:none}
       <div class="tools">
         <input type="search" id="bizQ" placeholder="Search supplier, buyer, status…" aria-label="Search business data">
         <div class="bz-qk" id="bizQuick" role="group" aria-label="Deal status"></div>
+        <div class="bz-qk" id="bizQuick2" role="group" aria-label="Commission status"></div>
         <span id="bizChip"></span>
         <div class="sp"></div>
         <span class="count" id="bizCount"></span>
@@ -3130,7 +3131,7 @@ function exportCsv(){
    own total cells; every figure on screen is added up from the transaction rows. */
 var BIZ_SHEET_ID = "1j2IOkMbAuTQjMmbwgRBM4bL7Ci6wTCykVpCfyjBhJZI", BIZ_GID = 0;
 var BC = { rFx:17, month:0, no:1, sup:2, buy:3, qty:4, rate:5, usd:6, fx:7, inr:8, log:9, stat:10, net:11, rUsd:14, rDate:15, rInr:16 };
-var biz = { rows:null, blocks:null, err:null, busy:false, q:"", fy:"", sort:null, exp:"", st:"", view:"summary" };
+var biz = { rows:null, blocks:null, err:null, busy:false, q:"", fy:"", sort:null, exp:"", st:"", cf:"", view:"summary" };
 var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 function bn(c){                          /* a cell as a number, or null */
   if(!c || c.v == null) return null;
@@ -3155,13 +3156,22 @@ function bizParse(t){
       var r = {
         month:bt(c[BC.month]), no:bt(c[BC.no]), sup:sup, buy:bt(c[BC.buy]), qty:qty, rate:bt(c[BC.rate]),
         usd:usd, fx:bn(c[BC.fx]), inr:inr, log:bn(c[BC.log]), stat:bt(c[BC.stat]), net:bn(c[BC.net]),
-        rUsd:bn(c[BC.rUsd]), rDate:bt(c[BC.rDate]), rInr:bn(c[BC.rInr]), rFx:bn(c[BC.rFx]), raised:bt(c[13]), blk:blocks.length - 1
+        rUsd:bn(c[BC.rUsd]), rDate:bt(c[BC.rDate]), rInr:bn(c[BC.rInr]), rFx:bn(c[BC.rFx]), raised:bt(c[13]), cs:bt(c[12]).toUpperCase(), blk:blocks.length - 1
       };
-      r.cancel = /cancel/i.test(r.stat);
+      r.cancel = /cancel/i.test(r.stat) || /cancel/i.test(r.cs);
       r.expS = (r.log > 0 && !r.cancel) ? (/^paid/i.test(r.stat) ? "paid" : /due/i.test(r.stat) ? "due" : "pending") : "";   /* logistics: paid / due / pending (LIVE or blank) */
       r.m = bizMonth(r);
       cur.rows.push(r); rows.push(r);
     } else if(!sup && (usd != null || inr != null) && cur) pending = true;   /* totals row ends the block */
+  });
+  /* Received / outstanding come from the COMMISSION STATUS flag in the sheet (RECEIVED, OUTSTANDING, CANCEL).
+     Anything not cancelled and not flagged RECEIVED counts as outstanding. A sheet with no flags at all falls back to the received columns. */
+  var anyFlag = rows.some(function(r){ return /received|outstanding/i.test(r.cs); });
+  rows.forEach(function(r){
+    r.flagged = anyFlag;
+    if(r.cancel){ r.paidInr = 0; r.openInr = 0; r.cf = "cancel"; }
+    else if(anyFlag){ var rc = /received/i.test(r.cs); r.cf = rc ? "received" : "outstanding"; r.paidInr = rc ? (r.inr || 0) : 0; r.openInr = rc ? 0 : (r.inr || 0); }
+    else { r.paidInr = r.rInr || 0; r.openInr = Math.max(0, (r.inr || 0) - (r.rInr || 0)); r.cf = ""; }
   });
   /* financial-year label of each block, from its months (Apr to Mar) */
   function fyOf(m){ if(!m.k) return null; var y = Math.floor(m.k/100), mo = m.k % 100; return mo >= 4 ? y : y - 1; }
@@ -3184,7 +3194,7 @@ function bizLoad(){
 }
 function bizClear(){
   ["chBizMon","chBizYoy"].forEach(function(i){ if(charts[i]){ charts[i].destroy(); delete charts[i]; } });
-  biz.rows = biz.blocks = null; biz.err = null; biz.q = ""; biz.fy = ""; biz.sort = null; biz.exp = ""; biz.view = "summary"; $("bizQ").value = "";
+  biz.rows = biz.blocks = null; biz.err = null; biz.q = ""; biz.fy = ""; biz.sort = null; biz.exp = ""; biz.st = ""; biz.cf = ""; biz.view = "summary"; $("bizQ").value = "";
   ["bizHero","bizSup","bizCash","bizYear","bizLog","bizHealth","bizProf","bizConc","bizRisk","bizHead","bizBody","bizSeg","bizChip"].forEach(function(i){ $(i).innerHTML = ""; });
   $("bizCount").textContent = ""; $("bizNote").textContent = ""; $("bizSub").textContent = "";
 }
@@ -3204,7 +3214,7 @@ function bizDelta(cur, prev, higherGood, suffix, pts){
 function bizStatsOf(scope){
   var live = scope.filter(function(r){ return !r.cancel; }), canc = scope.filter(function(r){ return r.cancel; });
   function sum(a, k){ return a.reduce(function(x, r){ return x + (r[k] || 0); }, 0); }
-  var o = { n:live.length, inr:sum(live, "inr"), usd:sum(live, "usd"), log:sum(live, "log"), rInr:sum(live, "rInr"), rUsd:sum(live, "rUsd") };
+  var o = { n:live.length, inr:sum(live, "inr"), usd:sum(live, "usd"), log:sum(live, "log"), rInr:sum(live, "rInr"), rUsd:sum(live, "rUsd"), paid:sum(live, "paidInr"), open:sum(live, "openInr") };
   function by(keyf){ var m = {}; live.forEach(function(r){ var k = keyf(r); m[k] = (m[k] || 0) + (r.inr || 0); });
     return Object.keys(m).map(function(k){ return { t:k, v:m[k] }; }).sort(function(a, b){ return b.v - a.v; }); }
   o.sup = by(function(r){ return r.sup.toLowerCase(); });
@@ -3262,15 +3272,15 @@ function bizHero(scope, a, p, prevLabel, inProgress, fyLabel){
   var mv = Object.keys(mo).map(Number).sort(function(x, y){ return x - y; }).map(function(k){ return mo[k]; });
   if(mv.length >= 2){ c1.appendChild(sparkSvg(mv, cssVar("--accent"))); }
   h.appendChild(c1);
-  var pct = a.inr ? Math.min(100, a.rInr / a.inr * 100) : 0, ac = cssVar("--accent");
+  var pct = a.inr ? Math.min(100, a.paid / a.inr * 100) : 0, ac = cssVar("--accent");
   function cell(k, v, note, fill, col, cap){
     var c = dEl("div"); c.appendChild(dEl("p","bz-k",k)); c.appendChild(dEl("p","bz-v",v)); c.appendChild(dEl("p","bz-n",note));
     var m = dEl("div","bz-mb"), t = dEl("div","t"), i = dEl("i"); i.style.width = Math.max(2, Math.min(100, fill)) + "%"; i.style.background = col; t.appendChild(i); m.appendChild(t); m.appendChild(dEl("p","c",cap)); c.appendChild(m); h.appendChild(c);
   }
   var net = scope.filter(function(r){ return !r.cancel; }).reduce(function(x, r){ return x + (r.net != null ? r.net : (r.inr != null ? r.inr - (r.log || 0) : 0)); }, 0);
   var mg = a.inr ? net / a.inr * 100 : 0;
-  cell("Received", inrC(a.rInr), "payments logged so far", pct, ac, Math.round(pct) + "% of earned");
-  cell("Still to receive", inrC(Math.max(0, a.inr - a.rInr)), "earned − received", 100 - pct, cssVar("--serious"), Math.round(100 - pct) + "% of earned");
+  cell("Received", inrC(a.paid), "deals marked RECEIVED", pct, ac, Math.round(pct) + "% of earned");
+  cell("Still to receive", inrC(a.open), "deals marked OUTSTANDING", 100 - pct, cssVar("--serious"), Math.round(100 - pct) + "% of earned");
   cell("Net after logistics", inrC(net), "logistics " + inrC(a.log), mg, cssVar("--good"), Math.round(mg) + "% kept");
 }
 
@@ -3331,7 +3341,7 @@ function bizCharts(scope, T){
     var cols = [T.border, T.series2, T.accent];
     makeChart("chBizYoy", { type:"bar", data:{ labels:["Commission","Logistics","Received"], datasets:yoy.map(function(b, i){
         var L = b.rows.filter(function(r){ return !r.cancel; }), sm = function(k){ return Math.round(L.reduce(function(a, r){ return a + (r[k] || 0); }, 0)); };
-        return { label:b.t, data:[sm("inr"), sm("log"), sm("rInr")], backgroundColor:cols[i + (3 - yoy.length)], borderRadius:rad, borderSkipped:"bottom", maxBarThickness:24 }; }) },
+        return { label:b.t, data:[sm("inr"), sm("log"), sm("paidInr")], backgroundColor:cols[i + (3 - yoy.length)], borderRadius:rad, borderSkipped:"bottom", maxBarThickness:24 }; }) },
       options:{ maintainAspectRatio:false, scales:axis, interaction:{ mode:"index", intersect:false }, plugins:{ legend:legend, tooltip:{ callbacks:{ label:function(c){ return c.dataset.label + ": " + inrF(c.parsed.y); } } } } } });
   }
 }
@@ -3340,13 +3350,16 @@ function bizCash(scope, blk, inProgress, a, T){
   var host = $("bizCash"); host.innerHTML = "";
   var live = scope.filter(function(r){ return !r.cancel; });
   function sm(arr, f){ return arr.reduce(function(x, r){ return x + f(r); }, 0); }
-  var pipe = live.filter(function(r){ return /^live/i.test(r.stat); }), done = live.filter(function(r){ return !/^live/i.test(r.stat); });
-  var pipeInr = sm(pipe, function(r){ return r.inr || 0; });
-  var wait = Math.max(0, sm(done, function(r){ return (r.inr || 0) - (r.rInr || 0); }));   /* netted over the year so one payment logged against several deals still balances */
+  /* coming in = every deal flagged OUTSTANDING: live deals (pipeline) plus completed deals not yet paid (billed) */
+  var open_ = live.filter(function(r){ return r.openInr > 0; });
+  var isLive = function(r){ return /^live/i.test(r.stat) || !r.stat; };
+  var pipe = open_.filter(isLive), done = open_.filter(function(r){ return !isLive(r); });
+  var pipeInr = sm(pipe, function(r){ return r.openInr; });
+  var wait = sm(done, function(r){ return r.openInr; });
   var dueV = sm(live.filter(function(r){ return r.expS === "due"; }), function(r){ return r.log; }), penV = sm(live.filter(function(r){ return r.expS === "pending"; }), function(r){ return r.log; });
   var inn = pipeInr + wait, owe = dueV + penV, net = inn - owe;
   var B = dEl("div","bz-blocks");
-  B.appendChild(bizBlock("Coming in", inrF(inn), { t:pipe.length + " live deal" + (pipe.length === 1 ? "" : "s") + " + completed, not yet received", c:"" }));
+  B.appendChild(bizBlock("Coming in", inrF(inn), { t:open_.length + " deal" + (open_.length === 1 ? "" : "s") + " marked OUTSTANDING", c:"" }));
   B.appendChild(bizBlock("Going out", owe ? "− " + inrF(owe) : inrF(0), { t:"logistics due plus pending", c:"" }));
   var nb = bizBlock("Net cash outlook", (net < 0 ? "− " : "") + inrF(Math.abs(net)), { t:net >= 0 ? "✓ positive" : "✕ negative", c:net >= 0 ? "up" : "dn" });
   nb.querySelector(".big").className += net >= 0 ? " pos" : " neg"; B.appendChild(nb); host.appendChild(B);
@@ -3357,8 +3370,8 @@ function bizCash(scope, blk, inProgress, a, T){
     parts.forEach(function(x){ if(!x.v) return; var i = dEl("i"); i.style.width = (x.v / mx * 100) + "%"; i.style.background = x.c; i.title = x.t + ": " + inrF(x.v); tr.appendChild(i); }); F.appendChild(tr);
   }
   var cA = T.accent, cB = "color-mix(in srgb, " + T.accent + " 45%, " + cssVar("--surface") + ")";
-  lane("In", [ { t:"Pipeline commission", v:pipeInr, c:cA }, { t:"Billed, awaiting payment", v:wait, c:cB } ]);
-  var lg = dEl("div","lgd"); [ ["Pipeline commission " + inrC(pipeInr), cA], ["Billed, awaiting payment " + inrC(wait), cB] ].forEach(function(x){ var sp = dEl("span"); var e = dEl("em"); e.style.background = x[1]; sp.appendChild(e); sp.appendChild(document.createTextNode(x[0])); lg.appendChild(sp); }); F.appendChild(lg);
+  lane("In", [ { t:"Live deals", v:pipeInr, c:cA }, { t:"Completed, awaiting payment", v:wait, c:cB } ]);
+  var lg = dEl("div","lgd"); [ ["Live deals " + inrC(pipeInr) + " (" + pipe.length + ")", cA], ["Completed, awaiting payment " + inrC(wait) + " (" + done.length + ")", cB] ].forEach(function(x){ var sp = dEl("span"); var e = dEl("em"); e.style.background = x[1]; sp.appendChild(e); sp.appendChild(document.createTextNode(x[0])); lg.appendChild(sp); }); F.appendChild(lg);
   lane("Out", [ { t:"Logistics due", v:dueV, c:T.critical }, { t:"Logistics pending", v:penV, c:T.series2 } ]);
   var lg2 = dEl("div","lgd"); [ ["Due " + inrC(dueV), T.critical], ["Pending " + inrC(penV), T.series2] ].forEach(function(x){ var sp = dEl("span"); var e = dEl("em"); e.style.background = x[1]; sp.appendChild(e); sp.appendChild(document.createTextNode(x[0])); lg2.appendChild(sp); }); F.appendChild(lg2);
   host.appendChild(F);
@@ -3463,12 +3476,12 @@ function bizPerfAll(scope, a, p, prevLabel, T){
   var vs = p ? "vs " + prevLabel : "", col = T.accent;
   /* ---- health check: rings fill toward the limit; the status is also written out ---- */
   var H = $("bizHealth"); H.innerHTML = "";
-  var s1 = a.sup[0], supSh = a.inr && s1 ? s1.v / a.inr * 100 : null, lp = a.inr ? a.log / a.inr * 100 : null, ce = a.inr ? a.rInr / a.inr * 100 : null;
+  var s1 = a.sup[0], supSh = a.inr && s1 ? s1.v / a.inr * 100 : null, lp = a.inr ? a.log / a.inr * 100 : null, ce = a.inr ? a.paid / a.inr * 100 : null;
   var gr = p && p.inr ? (a.inr - p.inr) / p.inr * 100 : null;
   var items = [
     { nm:"Supplier dependence", v:supSh, t:BZ_LIM.sup, max:true, fmt:function(v){ return Math.round(v) + "%"; }, lim:"limit " + BZ_LIM.sup + "%" + (s1 ? " · " + cap1(s1.t) : "") },
     { nm:"Logistics cost", v:lp, t:BZ_LIM.log, max:true, fmt:function(v){ return v.toFixed(1) + "%"; }, lim:"limit " + BZ_LIM.log + "% of commission" },
-    { nm:"Collected so far", v:ce, t:BZ_LIM.col, max:false, fmt:function(v){ return Math.round(v) + "%"; }, lim:"target " + BZ_LIM.col + "% · indicative" },
+    { nm:"Collected so far", v:ce, t:BZ_LIM.col, max:false, fmt:function(v){ return Math.round(v) + "%"; }, lim:"target " + BZ_LIM.col + "% marked received" },
     { nm:"Growth", v:gr, t:BZ_LIM.gro, max:false, fmt:function(v){ return (v > 0 ? "+" : "") + Math.round(v) + "%"; }, lim:p ? "target +" + BZ_LIM.gro + "% " + vs : "no previous year" }
   ];
   var st = { ok:{ c:cssVar("--good"), t:"✓ On track" }, watch:{ c:cssVar("--serious"), t:"! Watch" }, act:{ c:cssVar("--critical"), t:"✕ Action needed" }, na:{ c:cssVar("--grid"), t:"No data" } };
@@ -3514,7 +3527,7 @@ function bizPerfAll(scope, a, p, prevLabel, T){
   var R = $("bizRisk"); R.innerHTML = "";
   var b1 = dEl("div","bz-bk"); b1.appendChild(dEl("p","k","Collected so far"));
   b1.appendChild(dEl("p","big", ce == null ? "—" : Math.round(ce) + "%"));
-  var rr = dEl("div","ringrow"); rr.appendChild(ringSvg(Math.min(100, ce || 0), 48, col)); rr.appendChild(dEl("p", null, "of commission earned (indicative)")); b1.appendChild(rr); R.appendChild(b1);
+  var rr = dEl("div","ringrow"); rr.appendChild(ringSvg(Math.min(100, ce || 0), 48, col)); rr.appendChild(dEl("p", null, "of commission is marked RECEIVED")); b1.appendChild(rr); R.appendChild(b1);
   R.appendChild(bizBlock("Currency gain / loss", a.fxN ? (a.fxGain >= 0 ? "+" : "−") + inrF(Math.abs(a.fxGain)) : "—", { t:a.fxN ? "realised vs booked rate · " + a.fxN + " deals" : "no deals with both rates", c:"" }));
   R.appendChild(bizBlock("Lost to cancellations", a.cancN ? usdF(a.cancUsd) : "None", { t:a.cancN ? a.cancN + " cancelled deal" + (a.cancN > 1 ? "s" : "") + " · about " + inrF(a.cancInr) : "no cancelled deals", c:"" }));
 }
@@ -3561,7 +3574,7 @@ function bizRender(){
   bizPerfAll(scope, a, p, prevBlk ? prevBlk.t : "", T);
   bizCharts(scope, T);
   Object.keys(charts).forEach(function(k){ if(/^chBiz/.test(k)) charts[k].resize(); });
-  $("bizNote").textContent = "Figures are added up from the deal rows. “Received” is what the sheet’s received columns say, so a payment logged against several deals can make received and still-to-receive approximate.";
+  $("bizNote").textContent = "Figures are added up from the deal rows. Received and outstanding follow the COMMISSION STATUS flag in the sheet (RECEIVED or OUTSTANDING).";
   /* deals table */
   var chip = $("bizChip"); chip.innerHTML = "";
   var names = { paid:"Logistics paid", due:"Logistics due", pending:"Logistics pending" };
@@ -3574,7 +3587,13 @@ function bizRender(){
     var b = el("button", null, x[1]); b.type = "button"; b.appendChild(el("small", null, String(n))); b.setAttribute("aria-pressed", (biz.st || "") === x[0] ? "true" : "false");
     b.onclick = function(){ biz.st = x[0]; bizRender(); }; qk.appendChild(b);
   });
-  var rows = scope.filter(function(r){ return (!biz.st || kindOf(r) === biz.st) && (!biz.exp || r.expS === biz.exp) && (!q || [r.sup, r.buy, r.stat, r.month, r.rate, r.no].join(" ").toLowerCase().indexOf(q) >= 0); });
+  var qc = $("bizQuick2"); qc.innerHTML = "";
+  if(scope.some(function(r){ return r.cf === "received" || r.cf === "outstanding"; })) [ ["", "Any commission"], ["received", "Received"], ["outstanding", "Outstanding"] ].forEach(function(x){
+    var n = scope.filter(function(r){ return !x[0] || r.cf === x[0]; }).length;
+    var b = el("button", null, x[1]); b.type = "button"; b.appendChild(el("small", null, String(n))); b.setAttribute("aria-pressed", (biz.cf || "") === x[0] ? "true" : "false");
+    b.onclick = function(){ biz.cf = x[0]; bizRender(); }; qc.appendChild(b);
+  });
+  var rows = scope.filter(function(r){ return (!biz.st || kindOf(r) === biz.st) && (!biz.cf || r.cf === biz.cf) && (!biz.exp || r.expS === biz.exp) && (!q || [r.sup, r.buy, r.stat, r.cs, r.month, r.rate, r.no].join(" ").toLowerCase().indexOf(q) >= 0); });
   var cols = [
     { t:"Month", g:function(r){ return r.month; } },
     { t:"#", g:function(r){ return r.no; } },
@@ -3585,7 +3604,10 @@ function bizRender(){
     { t:"Commission $", n:1, k:"usd", g:function(r){ return usdF(r.usd); } },
     { t:"Commission ₹", n:1, k:"inr", cls:"cm", g:function(r){ return inrF(r.inr); }, r:function(td, r){ td.textContent = inrF(r.inr); if(r.inr > 0 && !r.cancel){ var w = Math.max(3, r.inr / maxInr * 100).toFixed(1) + "%"; td.style.backgroundImage = "linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent) " + w + ", transparent " + w + ")"; td.classList.add("db"); } } },
     { t:"Logistics ₹", n:1, k:"log", g:function(r){ return inrF(r.log); } },
-    { t:"Status", g:function(r){ return r.cancel ? "Cancelled" : r.stat; }, r:function(td, r){
+    { t:"Commission", g:function(r){ return r.cf || ""; }, r:function(td, r){
+        var k = r.cf === "received" ? ["ok","\u2713 Received"] : r.cf === "outstanding" ? ["watch","Outstanding"] : r.cf === "cancel" ? ["na","Cancelled"] : ["na","\u2014"];
+        td.appendChild(dEl("span","bz-pill " + k[0], k[1])); } },
+    { t:"Logistics", g:function(r){ return r.cancel ? "Cancelled" : r.stat; }, r:function(td, r){
         var k = r.cancel ? ["na","Cancelled"] : r.expS === "paid" ? ["ok","\u2713 Paid"] : r.expS === "due" ? ["act","! Due"] : r.expS === "pending" ? ["watch", /^live/i.test(r.stat) ? "Live" : "Pending"] : ["na", r.stat || "\u2014"];
         td.appendChild(dEl("span","bz-pill " + k[0], k[1]));
         var raw = String(r.stat || "").trim(); if(raw && /\d/.test(raw) && !r.cancel) td.appendChild(dEl("span","sub", raw)); } },
