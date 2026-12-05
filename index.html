@@ -3173,11 +3173,12 @@ function bizLoad(){
   if(!feat("tab.business") || biz.busy) return;
   biz.busy = true;
   fetchSheet(null, BIZ_SHEET_ID, BIZ_GID).then(function(t){
+    if(!feat("tab.business")) return;   /* logged out while this was in flight: drop the data */
     var p = bizParse(t); biz.rows = p.rows; biz.blocks = p.blocks; biz.err = null;
     if(biz.fy === "" && p.blocks.length) biz.fy = String(p.blocks.length - 1);   /* newest year first */
     if(!p.rows.length) biz.err = "No transactions found in the sheet.";
-  }).catch(function(e){ if(biz.rows && biz.rows.length) return; biz.err = e.message || String(e); biz.rows = biz.rows || []; biz.blocks = biz.blocks || []; })
-    .then(function(){ biz.busy = false; if(current().kind === "business") bizRender(); });
+  }).catch(function(e){ if(!feat("tab.business") || (biz.rows && biz.rows.length)) return; biz.err = e.message || String(e); biz.rows = biz.rows || []; biz.blocks = biz.blocks || []; })
+    .then(function(){ biz.busy = false; if(!feat("tab.business")){ biz.rows = biz.blocks = null; return; } if(current().kind === "business") bizRender(); });
 }
 function bizClear(){
   ["chBizMon","chBizYoy"].forEach(function(i){ if(charts[i]){ charts[i].destroy(); delete charts[i]; } });
