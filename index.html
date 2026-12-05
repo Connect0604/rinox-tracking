@@ -146,9 +146,8 @@ body:not(.admin) .admin-only{display:none !important}
 #bizWrap{margin-top:14px}
 .bz-act{display:flex;align-items:center;gap:8px}
 .bz-ai{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;padding:7px 12px;border-radius:10px;background:var(--accent-soft);border:1px solid color-mix(in srgb, var(--accent) 25%, transparent);white-space:nowrap}
-.bz-aic{font:inherit;font-size:13px;font-weight:600;cursor:pointer;background:none;color:var(--ink-2);border-color:var(--border)}
 .bz-ai:hover{background:color-mix(in srgb, var(--accent) 18%, transparent)}
-@media (max-width:760px){.bz-act{flex-wrap:wrap;justify-content:flex-end;max-width:58vw}.bz-ai,.bz-aic{padding:5px 10px;font-size:12px}}
+@media (max-width:760px){.bz-act{flex-wrap:wrap;justify-content:flex-end;max-width:58vw}.bz-ai{padding:5px 10px;font-size:12px}}
 .bz-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px}
 .bz-title{margin:0;font-size:20px;font-weight:660;letter-spacing:-.01em}
 .bz-sub{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
@@ -662,7 +661,6 @@ body:not(.first-load) #appLoader{display:none}
       <div><h2 class="bz-title">Business</h2><p class="bz-sub" id="bizSub"></p></div>
       <div class="bz-act">
         <a class="bz-ai" data-feat="business.assistant" href="https://chatgpt.com/g/g-p-6b127e53a274819192f31e4e56cec524-rinova/project" target="_blank" rel="noopener" id="bizAi" title="Open the Rinova AI assistant in a new tab"><span aria-hidden="true">✦</span> Ask Rinova ↗</a>
-        <button type="button" class="bz-ai bz-aic" id="bizAiCopy" data-feat="business.assistant" title="Copy the Rinova link">Copy link</button>
         <select id="bizFy" aria-label="Financial year"></select>
       </div>
     </div>
@@ -3646,11 +3644,6 @@ function bizRender(){
     tb.appendChild(row_);
   });
 }
-$("bizAiCopy").onclick = function(){
-  var u = $("bizAi").href, b = this, done = function(){ var t = b.textContent; b.textContent = "Copied \u2713"; setTimeout(function(){ b.textContent = t; }, 1600); };
-  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(done, function(){ window.prompt("Copy this link", u); });
-  else window.prompt("Copy this link", u);
-};
 $("bizQ").oninput = function(){ biz.q = this.value; bizRender(); };
 $("bizFy").onchange = function(){ biz.fy = this.value; bizRender(); };
 
