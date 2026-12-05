@@ -541,6 +541,8 @@ body.first-load #overviewWrap,body.first-load #toolsWrap,body.first-load #tableW
 body:not(.first-load) #appLoader{display:none}
 #bizWrap.loading>:not(#bizLoader){display:none!important}
 .btn.busy{pointer-events:none;opacity:.75}
+#refresh.busy::before{display:none}
+#refresh.busy svg{animation:ldrspin .8s linear infinite}
 .btn.busy::before{content:"";display:inline-block;width:11px;height:11px;margin-right:7px;vertical-align:-1px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:ldrspin .8s linear infinite}
 .rt.ld{min-height:44px;display:flex;flex-direction:column;gap:6px;justify-content:center}
 .rt.ld .sk{height:9px;border-radius:5px}
@@ -644,7 +646,7 @@ body:not(.first-load) #appLoader{display:none}
     <button class="btn icon" id="settingsBtn" data-feat="settings.panel" aria-label="Settings" title="Settings">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
     </button>
-    <button class="btn" id="refresh" data-feat="data.refresh">Refresh</button>
+    <button class="btn icon" id="refresh" data-feat="data.refresh" aria-label="Refresh data" title="Refresh data"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
     <a class="btn" id="sheetLink" data-feat="data.open_sheet" target="_blank" rel="noopener">Open sheet ↗</a>
     <button class="btn primary" id="loginBtn" type="button" hidden>Login</button>
   </header>
@@ -1514,7 +1516,9 @@ function topbarDone(){
   }, 220);
 }
 
+var lastLoadAt = 0;
 function load(){
+  lastLoadAt = Date.now();
   $("dot").className = "dot busy";
   $("syncTxt").textContent = "Syncing…";
   $("refresh").classList.add("busy");
@@ -3172,7 +3176,7 @@ function bizLoad(){
     var p = bizParse(t); biz.rows = p.rows; biz.blocks = p.blocks; biz.err = null;
     if(biz.fy === "" && p.blocks.length) biz.fy = String(p.blocks.length - 1);   /* newest year first */
     if(!p.rows.length) biz.err = "No transactions found in the sheet.";
-  }).catch(function(e){ biz.err = e.message || String(e); biz.rows = biz.rows || []; biz.blocks = biz.blocks || []; })
+  }).catch(function(e){ if(biz.rows && biz.rows.length) return; biz.err = e.message || String(e); biz.rows = biz.rows || []; biz.blocks = biz.blocks || []; })
     .then(function(){ biz.busy = false; if(current().kind === "business") bizRender(); });
 }
 function bizClear(){
@@ -3641,6 +3645,15 @@ function renderAll(){
 }
 
 $("refresh").onclick = function(){ load(); if(feat("tab.business")) bizLoad(); };
+/* coming back to the app (tab, phone, network): refresh if the data is more than 3 minutes old */
+var RETURN_MS = 3 * 60 * 1000;
+function refreshOnReturn(){
+  if(document.hidden || !booted || Date.now() - lastLoadAt < RETURN_MS) return;
+  load(); if(feat("tab.business") && biz.rows != null) bizLoad(); fetchFx();
+}
+document.addEventListener("visibilitychange", refreshOnReturn);
+window.addEventListener("focus", refreshOnReturn);
+window.addEventListener("online", function(){ lastLoadAt = 0; refreshOnReturn(); });
 $("fYear").onchange = function(){
   state.year = this.value;
   try{ localStorage.setItem(YEAR_KEY, state.year); }catch(e){}
@@ -3791,7 +3804,7 @@ setAdmin(authSession());
 loadFeatures().then(function(){
   booted = true; applyFeatures();
   load();
-  setInterval(load, AUTO_REFRESH_MS);
+  setInterval(function(){ if(document.hidden) return; load(); if(feat("tab.business") && biz.rows != null) bizLoad(); }, AUTO_REFRESH_MS);
   fetchFx();
   fetchNickel();
   setInterval(fetchNickel, 6*3600*1000);
