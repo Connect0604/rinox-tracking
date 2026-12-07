@@ -547,6 +547,9 @@ body:not(.first-load) #appLoader{display:none}
 .rt.ld{min-height:44px;display:flex;flex-direction:column;gap:6px;justify-content:center}
 .rt.ld .sk{height:9px;border-radius:5px}
 .dnbusy .spin{width:44px;height:44px;border:0 !important;background:conic-gradient(from 0deg, rgba(229,56,45,0), #bbb 52%, #e5382d);-webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));mask:radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));animation:ldrspin 1s linear infinite !important}
+.idlenote{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:10px;max-width:min(560px,calc(100vw - 24px));padding:10px 12px 10px 16px;border-radius:14px;background:var(--surface);color:var(--ink);border:1px solid var(--border);box-shadow:0 10px 30px rgba(0,0,0,.18);font-size:13.5px}
+.idlenote[hidden]{display:none}
+.idlenote .btn{white-space:nowrap}
 .dnbusy{position:fixed;inset:0;z-index:90;background:rgba(11,11,11,.55);display:flex;
   flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;
   font-size:14px;text-align:center;padding:24px}
@@ -915,9 +918,15 @@ body:not(.first-load) #appLoader{display:none}
     <label class="opt"><input type="checkbox" id="setCum">
       <div><b>Allow cumulative print</b><span>On the Completed tab, tick several shipments of the same supplier and print them together as one commission note with a grand total.</span></div></label>
     </div>
+    <div data-feat="settings.idle_logout">
+    <h4>Security</h4>
+    <label class="opt"><div style="flex:1"><b>Auto sign-out when idle</b><span>Sign out after this long with no activity. Login-only features switch off until you sign in again.</span></div>
+      <select id="setIdle" aria-label="Auto sign-out after"><option value="0.5">30 minutes</option><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option></select></label>
+    </div>
     <div class="acts"><button type="button" class="btn primary" id="setClose">Done</button></div>
   </div>
 </div>
+<div class="idlenote" id="idleNote" role="status" aria-live="polite" hidden><span id="idleNoteTxt"></span><button type="button" class="btn" id="idleNoteLogin">Sign in</button><button type="button" class="btn icon" id="idleNoteX" aria-label="Dismiss">×</button></div>
 <div class="dnbusy" id="dnBusy" hidden role="status" aria-live="polite">
   <div class="spin" aria-hidden="true"></div><div id="dnBusyTxt">Preparing your commission note…</div>
   <div id="dnBusyActs" hidden style="display:flex;gap:8px;margin-top:4px">
@@ -3072,7 +3081,7 @@ $("dnPdf").onclick = function(){
 function openSettings(){
   var v = fxView();
   document.querySelectorAll('input[name="fxView"]').forEach(function(r){ r.checked = (r.value === v); });
-  $("setCum").checked = !!settings.cum;
+  $("setCum").checked = !!settings.cum; $("setIdle").value = String(idleHrs());
   $("setDlg").hidden = false;
   var c = document.querySelector('input[name="fxView"]:checked'); if(c) c.focus();
 }
@@ -3732,6 +3741,13 @@ var AUTH_USERS = [
   { u:"connect0604", h:"aad986a13f062d182c997fe07c75d4a1e5ff05dd054df310921bcc6e137cdf86" },
 ];
 var AUTH_KEY = "rinox_auth_v1", AUTH_DAYS = 30;
+/* Auto sign-out after a period with no activity. The last-activity time lives in localStorage (not a timer),
+   so it also works across tabs, in a sleeping phone, and after the browser is reopened. */
+var IDLE_KEY = "rinox_last_active_v1", IDLE_NOTE_KEY = "rinox_idle_note_v1", IDLE_OPTS = [0.5, 1, 2, 4, 8], idleMem = 0;
+function idleHrs(){ var h = +settings.idleHrs; return IDLE_OPTS.indexOf(h) < 0 ? 4 : h; }
+function idleMs(){ return idleHrs() * 3600000; }
+function lastActive(){ try{ return parseInt(localStorage.getItem(IDLE_KEY) || "0", 10) || 0; }catch(e){ return 0; } }
+function idleExpired(){ var la = lastActive(); return !!la && Date.now() - la > idleMs(); }
 function sha256(t){
   if(!(window.crypto && crypto.subtle)) return Promise.reject(new Error("Sign-in needs a secure (https) connection"));
   return crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)).then(function(b){
@@ -3741,7 +3757,10 @@ function sha256(t){
 function authSession(){
   try{
     var a = JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
-    if(a && a.exp > Date.now() && AUTH_USERS.some(function(x){ return x.u === a.u && x.h === a.h; })) return a;
+    if(a && a.exp > Date.now() && AUTH_USERS.some(function(x){ return x.u === a.u && x.h === a.h; })){
+      if(idleExpired()){ idleExpire(); return null; }
+      return a;
+    }
   }catch(e){}
   return null;
 }
@@ -3796,6 +3815,36 @@ function setAdmin(a){
   applyFeatures();
   if(booted){ cumSel = []; if(!a) bizClear(); renderAll(); }
 }
+function idleExpire(){ try{ localStorage.removeItem(AUTH_KEY); localStorage.removeItem(IDLE_KEY); localStorage.setItem(IDLE_NOTE_KEY, String(Date.now())); }catch(e){} }
+function idleStamp(force){
+  if(!isAdmin()) return; var n = Date.now(); if(!force && n - idleMem < 20000) return;
+  idleMem = n; try{ localStorage.setItem(IDLE_KEY, String(n)); }catch(e){}
+}
+function showIdleNote(){
+  var h = idleHrs(), t = h < 1 ? "30 minutes" : h + (h === 1 ? " hour" : " hours");
+  $("idleNoteTxt").textContent = "You were signed out after " + t + " of inactivity.";
+  $("idleNote").hidden = false; try{ localStorage.removeItem(IDLE_NOTE_KEY); }catch(e){}
+}
+function idleCheck(){
+  if(!isAdmin()) return;
+  if(idleExpired() || !authSession()){ idleExpire(); setAdmin(null); showIdleNote(); }
+}
+function onActivity(){
+  if(!isAdmin() || Date.now() - idleMem < 20000) return;
+  idleCheck(); if(isAdmin()) idleStamp();
+}
+["pointerdown","keydown","scroll","touchstart","wheel","mousemove"].forEach(function(ev){ document.addEventListener(ev, onActivity, { capture:true, passive:true }); });
+document.addEventListener("visibilitychange", function(){ if(!document.hidden){ idleCheck(); if(isAdmin()) idleStamp(true); } });
+window.addEventListener("focus", function(){ idleCheck(); });
+setInterval(idleCheck, 60000);
+/* another tab signed in or out (or timed out): follow it */
+window.addEventListener("storage", function(e){
+  if(e.key === AUTH_KEY){ var a = authSession(); if(!!a !== isAdmin()) setAdmin(a); }
+  if(e.key === IDLE_NOTE_KEY && e.newValue && !isAdmin()) showIdleNote();
+});
+$("idleNoteX").onclick = function(){ $("idleNote").hidden = true; };
+$("idleNoteLogin").onclick = function(){ $("idleNote").hidden = true; openLogin(); };
+$("setIdle").onchange = function(){ settings.idleHrs = +this.value; saveSettings(); idleStamp(true); };
 var authFails = 0;
 $("authForm").onsubmit = function(e){
   e.preventDefault();
@@ -3803,7 +3852,7 @@ $("authForm").onsubmit = function(e){
   err.textContent = ""; go.disabled = true;
   sha256(AUTH_SALT + ":" + u + ":" + pw).then(function(h){
     if(AUTH_USERS.some(function(x){ return x.u === u && x.h === h; })){
-      try{ localStorage.setItem(AUTH_KEY, JSON.stringify({ u:u, h:h, exp:Date.now() + AUTH_DAYS*86400000 })); }catch(x){}
+      try{ localStorage.setItem(AUTH_KEY, JSON.stringify({ u:u, h:h, exp:Date.now() + AUTH_DAYS*86400000 })); localStorage.setItem(IDLE_KEY, String(Date.now())); idleMem = Date.now(); localStorage.removeItem(IDLE_NOTE_KEY); $("idleNote").hidden = true; }catch(x){}
       $("authPass").value = ""; $("authOv").hidden = true; setAdmin(authSession());
     } else {
       authFails++; err.textContent = "Wrong username or password.";
@@ -3816,12 +3865,14 @@ $("authForm").onsubmit = function(e){
 function openLogin(){ $("authErr").textContent = ""; $("authOv").hidden = false; $("authUser").focus(); }
 function closeLogin(){ $("authOv").hidden = true; }
 $("loginBtn").onclick = function(){
-  if(isAdmin()){ try{ localStorage.removeItem(AUTH_KEY); }catch(e){} setAdmin(null); }
+  if(isAdmin()){ try{ localStorage.removeItem(AUTH_KEY); localStorage.removeItem(IDLE_KEY); }catch(e){} setAdmin(null); }
   else openLogin();
 };
 $("authCancel").onclick = closeLogin;
 $("authOv").onclick = function(e){ if(e.target === this) closeLogin(); };
 setAdmin(authSession());
+if(isAdmin()){ if(!lastActive()) idleStamp(true); }
+else { try{ var nt = parseInt(localStorage.getItem(IDLE_NOTE_KEY) || "0", 10); if(nt && Date.now() - nt < 86400000) showIdleNote(); else localStorage.removeItem(IDLE_NOTE_KEY); }catch(e){} }
 loadFeatures().then(function(){
   booted = true; applyFeatures();
   load();

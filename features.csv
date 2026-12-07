@@ -32,3 +32,4 @@ Data & sync,data.refresh,Refresh button,free,
 Data & sync,data.open_sheet,Open Google Sheet (header button + detail panel link),login,
 Settings,settings.panel,Settings (gear icon),free,
 Settings,settings.currency_view,Currency view (market / official),free,
+Settings,settings.idle_logout,Auto sign-out time (Settings),login,Only shown to logged-in users; default 4 hours
