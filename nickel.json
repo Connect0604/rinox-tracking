@@ -1,8 +1,8 @@
 {
- "price": 15430.0,
- "asOf": "2026-12-04",
+ "price": 15270.0,
+ "asOf": "2026-12-07",
  "unit": "USD/MT",
  "source": "LME Nickel Cash Official Settlement (via Westmetall)",
- "prevPrice": 15625.0,
- "prevAsOf": "2026-12-03"
+ "prevPrice": 15430.0,
+ "prevAsOf": "2026-12-04"
 }
