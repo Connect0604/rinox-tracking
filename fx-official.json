@@ -1,9 +1,9 @@
 {
- "rate": 92.73,
- "asOf": "2026-12-07",
+ "rate": 92.54,
+ "asOf": "2026-12-08",
  "source": "ECB",
  "base": "USD",
  "quote": "INR",
- "prevRate": 92.98,
- "prevAsOf": "2026-12-04"
+ "prevRate": 92.73,
+ "prevAsOf": "2026-12-07"
 }
