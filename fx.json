@@ -1,9 +1,9 @@
 {
- "rate": 92.913407,
- "asOf": "2026-12-24",
+ "rate": 92.954692,
+ "asOf": "2026-12-25",
  "base": "USD",
  "quote": "INR",
  "source": "open.er-api.com",
- "prevRate": 92.819297,
- "prevAsOf": "2026-12-23"
+ "prevRate": 92.913407,
+ "prevAsOf": "2026-12-24"
 }
